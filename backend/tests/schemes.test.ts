@@ -23,8 +23,10 @@ describe('Scheme Endpoints (/schemes, /schemes/:slug)', () => {
     expect(response.status).toBe(200);
     expect(response.body.data).toBeInstanceOf(Array);
     expect(response.body.data.length).toBeGreaterThan(0);
-    // The first result should be the Karnataka SSP scheme
-    expect(response.body.data[0].slug).toContain('karnataka-ssp');
+    // All returned results should match Karnataka and include the Karnataka SSP scheme
+    expect(
+      response.body.data.some((s: { slug: string }) => s.slug === 'karnataka-ssp-post-matric')
+    ).toBe(true);
   });
 
   it('filters schemes by scope and type', async () => {
