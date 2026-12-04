@@ -17,6 +17,13 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Guard against merge conflict markers
+        run: |
+          if git grep -nE "^(<<<<<<<|>>>>>>>)" -- . ':!*.md'; then
+            echo "Merge conflict markers found!"
+            exit 1
+          fi
+
       - name: Setup Node.js 20
         uses: actions/setup-node@v4
         with:
