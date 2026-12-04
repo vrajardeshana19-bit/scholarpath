@@ -134,3 +134,22 @@ npm test               # Runs vitest test suite across all packages (159 passing
 npm run data:check     # Validates canonical scheme datasets
 npm --workspace=frontend run build  # Builds production frontend bundle
 ```
+
+---
+
+## 7. Stage 2 Workflow, Saved, Tracker & Comparison Endpoints
+
+All routes are mounted at both `/` and `/api/v1`.
+
+| Endpoint | Auth | Request | Response |
+|----------|------|---------|----------|
+| `POST /quick-check` | No | `{ state, educationLevel, course, category, annualIncome, gender? }` | `{ count, top3, assumptions }` |
+| `GET /saved` | `requireAuth` | — | `{ saved: SavedSchemeRecord[] }` |
+| `POST /saved` | `requireAuth` | `{ slug, note?, status? }` (`Interested \| Preparing \| Applied \| Submitted \| Awaiting result \| Completed`) | `{ saved: SavedSchemeRecord }` |
+| `DELETE /saved/:slug` | `requireAuth` | — | `{ success: true, message }` |
+| `GET /applications` | `requireAuth` | — | `{ applications: ApplicationRecord[] }` (includes `daysInStage`, `isStuck: boolean \| null`) |
+| `PUT /applications/:slug` | `requireAuth` | `{ stage, notes? }` (backward move requires non-empty `notes`) | `{ application: ApplicationRecord }` |
+| `GET /plan` | `requireAuth` | — | `{ generatedOn, plans, tasks }` (`startBy: string \| null`, `infeasible`, `urgency: red \| amber \| green \| unknown`, `schemes`) |
+| `GET /compare?slugs=a,b,c` | No | Query `slugs` (2–3 slugs) | `{ schemes, conflicts }` |
+| `POST /preflight/:slug` | `requireAuth` | `{ answers: Record<string, 'yes' \| 'no' \| 'unsure'> }` | `{ schemeSlug, overallStatus, issues, disclaimer }` (`unsure` never returns `READY`) |
+| `GET /conflicts?slugs=...` | No | Query `slugs` (2+ slugs) | `{ pairs, bestStack }` |
