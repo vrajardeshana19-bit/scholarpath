@@ -1,11 +1,7 @@
 import { buildSystemPrompt, buildUserContext } from './promptBuilder.js';
 import { checkAnswerGuard } from './answerGuard.js';
 import { getDeterministicFallback } from './fallback.js';
-<<<<<<< HEAD
-import { SchemeMatch, StudentProfile } from '../engine/src/types.js';
-=======
 import { SchemeMatch, StudentProfile } from '@scholarpath/engine';
->>>>>>> origin/main
 
 export interface ExplainMatchOptions {
   apiKey?: string;
@@ -124,13 +120,9 @@ export async function explainMatchWithAI(
     return {
       text: getDeterministicFallback(match),
       isFallback: true,
-<<<<<<< HEAD
-      reason: err.name === 'AbortError' ? 'AI request timed out after 8 seconds.' : err.message,
+      reason: isAbort ? 'AI request timed out after 8 seconds.' : msg,
       language,
       machine: language !== 'en',
-=======
-      reason: isAbort ? 'AI request timed out after 8 seconds.' : msg,
->>>>>>> origin/main
     };
   }
 }
