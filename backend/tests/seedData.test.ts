@@ -16,11 +16,18 @@ describe('Scheme Database Seeder (seedData.ts)', () => {
   });
 
   const schemesDir = path.resolve(__dirname, '../../data/schemes');
+  const schemeFiles = fs.readdirSync(schemesDir).filter((f) => f.endsWith('.json'));
+  const expectedSchemeCount = schemeFiles.length;
+  const allSchemeSlugs = schemeFiles.map((file) => {
+    const raw = JSON.parse(fs.readFileSync(path.join(schemesDir, file), 'utf-8')) as { id: string };
+    return raw.id;
+  });
 
   describe('Dataset Reading and Record Mapping', () => {
     it('validates and maps all canonical schemes in data/schemes', () => {
       const files = fs.readdirSync(schemesDir).filter((f) => f.endsWith('.json'));
-      expect(files.length).toBe(6);
+      expect(files.length).toBe(expectedSchemeCount);
+      expect(files.length).toBeGreaterThanOrEqual(6);
 
       for (const file of files) {
         const raw = JSON.parse(fs.readFileSync(path.join(schemesDir, file), 'utf-8'));
@@ -112,7 +119,7 @@ describe('Scheme Database Seeder (seedData.ts)', () => {
       const report = await seedSchemes({ dryRun: true, silent: true });
 
       expect(report.dryRun).toBe(true);
-      expect(report.validCount).toBe(6);
+      expect(report.validCount).toBe(expectedSchemeCount);
       expect(report.invalidCount).toBe(0);
       expect(report.insertedCount).toBe(0);
       expect(report.updatedCount).toBe(0);
@@ -149,7 +156,7 @@ describe('Scheme Database Seeder (seedData.ts)', () => {
       const wouldInsert = report.results.filter((r) => r.status === 'would_insert');
 
       expect(wouldUpdate.length).toBe(2);
-      expect(wouldInsert.length).toBe(4);
+      expect(wouldInsert.length).toBe(expectedSchemeCount - 2);
       expect(mockClient.release).toHaveBeenCalled();
     });
 
@@ -159,7 +166,7 @@ describe('Scheme Database Seeder (seedData.ts)', () => {
       const report = await seedSchemes({ dryRun: true, silent: true });
 
       expect(report.dryRun).toBe(true);
-      expect(report.validCount).toBe(6);
+      expect(report.validCount).toBe(expectedSchemeCount);
       expect(report.invalidCount).toBe(0);
       expect(report.results.every((r) => r.status === 'would_insert')).toBe(true);
     });
@@ -187,17 +194,17 @@ describe('Scheme Database Seeder (seedData.ts)', () => {
       const report = await seedSchemes({ dryRun: false, silent: true });
 
       expect(report.dryRun).toBe(false);
-      expect(report.insertedCount).toBe(6);
+      expect(report.insertedCount).toBe(expectedSchemeCount);
       expect(report.updatedCount).toBe(0);
       expect(report.failedCount).toBe(0);
 
-      // Verify BEGIN -> 6 INSERTs -> COMMIT sequence
+      // Verify BEGIN -> N INSERTs -> COMMIT sequence
       const sqlList = executedQueries.map((q) => q.sql.trim());
       expect(sqlList.includes('BEGIN')).toBe(true);
       expect(sqlList.includes('COMMIT')).toBe(true);
 
       const insertCalls = executedQueries.filter((q) => q.sql.includes('INSERT INTO schemes'));
-      expect(insertCalls.length).toBe(6);
+      expect(insertCalls.length).toBe(expectedSchemeCount);
 
       // Verify parameterized queries (no string concatenation of values)
       for (const call of insertCalls) {
@@ -215,16 +222,9 @@ describe('Scheme Database Seeder (seedData.ts)', () => {
             return Promise.resolve({ rows: [{ table_exists: true }] });
           }
           if (queryText.includes('SELECT slug FROM schemes')) {
-            // All 6 already exist in database
+            // All schemes already exist in database
             return Promise.resolve({
-              rows: [
-                { slug: 'aicte-pragati-degree' },
-                { slug: 'karnataka-ssp-post-matric' },
-                { slug: 'nsp-central-sector-ug' },
-                { slug: 'nsp-post-matric-sc' },
-                { slug: 'nsp-post-matric-st' },
-                { slug: 'ugc-single-girl-child-pg' }
-              ]
+              rows: allSchemeSlugs.map((slug) => ({ slug }))
             });
           }
           return Promise.resolve({ rows: [{ id: 'mock-uuid', slug: params?.[0] }] });
@@ -238,7 +238,7 @@ describe('Scheme Database Seeder (seedData.ts)', () => {
 
       expect(report.dryRun).toBe(false);
       expect(report.insertedCount).toBe(0);
-      expect(report.updatedCount).toBe(6);
+      expect(report.updatedCount).toBe(expectedSchemeCount);
       expect(report.failedCount).toBe(0);
       expect(report.results.every((r) => r.status === 'updated')).toBe(true);
       expect(mockClient.release).toHaveBeenCalled();

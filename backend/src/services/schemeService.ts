@@ -1,6 +1,8 @@
 import { query, checkDatabaseHealth } from '../db';
 import { SchemeQueryInput } from '../schemas/schemeSchema';
 import { NotFoundError } from '../errors/AppError';
+import { loadVerifiedSchemes } from './engineAdapter';
+import { mapSchemeToDbRecord } from '../cli/seedData';
 
 export interface SchemeRecord {
   id: string;
@@ -37,64 +39,49 @@ export interface PaginatedSchemes {
   };
 }
 
-// In-memory initial seed for test mode or offline operation
-const seedSchemes: SchemeRecord[] = [
-  {
-    id: 'scheme-001',
-    slug: 'post-matric-scholarship-obc',
-    title: 'Post-Matric Scholarship for OBC Students',
-    shortDescription: 'Financial assistance for OBC post-matriculation students',
-    fullDescription: 'Provides financial support for post-secondary education of students belonging to OBC category.',
-    type: 'scholarship',
-    scope: 'state',
-    state: 'Karnataka',
-    authority: 'Department of Social Welfare',
-    category: 'OBC',
-    financialBenefit: 'Up to ₹15,000 per annum',
-    deadline: '2026-10-31',
-    isActive: true,
-    officialUrl: 'https://scholarships.gov.in',
-    applicationUrl: 'https://postmatric.karnataka.gov.in',
-    details: { eligibilitySummary: 'OBC students with family income <= 2.5 LPA' },
-    rules: [{ code: 'INCOME_LE_250K', field: 'annualFamilyIncome', op: 'LTE', value: 250000 }],
-    requiredDocuments: [{ type: 'income_certificate', name: 'Income Certificate' }],
-    sources: [{ name: 'Social Welfare Gazette 2026', url: 'https://sw.kar.nic.in' }],
-    trustData: { trustScore: 95, verified: true },
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString()
-  },
-  {
-    id: 'scheme-002',
-    slug: 'central-sector-scheme-university-students',
-    title: 'Central Sector Scheme of Scholarships for College and University Students',
-    shortDescription: 'Financial assistance for meritorious students from low income families',
-    fullDescription: 'Scholarship awarded to meritorious students for pursuing higher studies in degree courses.',
-    type: 'scholarship',
-    scope: 'central',
-    state: null,
-    authority: 'Ministry of Education',
-    category: 'MERIT_CUM_MEANS',
-    financialBenefit: '₹12,000 per annum at Graduation level',
-    deadline: '2026-10-31',
-    isActive: true,
-    officialUrl: 'https://scholarships.gov.in',
-    applicationUrl: 'https://scholarships.gov.in',
-    details: { eligibilitySummary: 'Above 80th percentile in Class 12 board' },
-    rules: [{ code: 'PERCENTILE_GE_80', field: 'academicPercentage', op: 'GTE', value: 80 }],
-    requiredDocuments: [{ type: 'marksheet_12th', name: 'Class 12 Marksheet' }],
-    sources: [{ name: 'MoE Guidelines 2026', url: 'https://education.gov.in' }],
-    trustData: { trustScore: 98, verified: true },
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString()
+let cachedFallbackSchemes: SchemeRecord[] | null = null;
+
+function getFallbackSchemes(): SchemeRecord[] {
+  if (cachedFallbackSchemes) {
+    return cachedFallbackSchemes;
   }
-];
+  const now = new Date().toISOString();
+  cachedFallbackSchemes = loadVerifiedSchemes().map((scheme) => {
+    const rec = mapSchemeToDbRecord(scheme);
+    return {
+      id: rec.slug,
+      slug: rec.slug,
+      title: rec.title,
+      shortDescription: rec.shortDescription,
+      fullDescription: rec.fullDescription,
+      type: rec.type,
+      scope: rec.scope,
+      state: rec.state,
+      authority: rec.authority,
+      category: rec.category,
+      financialBenefit: rec.financialBenefit,
+      deadline: rec.deadline,
+      isActive: rec.isActive,
+      officialUrl: rec.officialUrl,
+      applicationUrl: rec.applicationUrl,
+      details: rec.details,
+      rules: rec.rules,
+      requiredDocuments: rec.requiredDocuments,
+      sources: rec.sources,
+      trustData: rec.trustData,
+      createdAt: now,
+      updatedAt: now
+    };
+  });
+  return cachedFallbackSchemes;
+}
 
 export async function getSchemes(input: SchemeQueryInput): Promise<PaginatedSchemes> {
   const isDbHealthy = await checkDatabaseHealth();
 
   if (!isDbHealthy) {
     // Perform in-memory filtering & pagination
-    let filtered = [...seedSchemes];
+    let filtered = [...getFallbackSchemes()];
 
     const searchTerm = (input.q || input.search)?.toLowerCase();
     if (searchTerm) {
@@ -259,7 +246,7 @@ export async function getSchemeBySlug(slug: string): Promise<SchemeRecord> {
   const isDbHealthy = await checkDatabaseHealth();
 
   if (!isDbHealthy) {
-    const found = seedSchemes.find((s) => s.slug === slug && s.isActive);
+    const found = getFallbackSchemes().find((s) => s.slug === slug && s.isActive);
     if (!found) {
       throw new NotFoundError(`Scheme with slug '${slug}' not found`);
     }

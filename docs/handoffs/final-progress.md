@@ -8,14 +8,18 @@
   - Created `final/complete` from `origin/main`.
   - Resolved merge conflict markers in `ai/src/geminiClient.ts`, `data/schemes/nsp-post-matric-sc.json`, and `data/schemes/nsp-post-matric-st.json`.
   - Added conflict-marker guard step to `.github/workflows/backend-ci.yml`.
+- **Stage 1 (Make Everything Green):**
+  - Updated `backend/src/services/schemeService.ts` fallback to load verified schemes from `data/schemes/*.json` via `loadVerifiedSchemes` + `mapSchemeToDbRecord`.
+  - Updated `backend/tests/seedData.test.ts` and `backend/tests/schemes.test.ts` to derive counts/slugs from `data/schemes/*.json`.
+  - Added `test` and `typecheck` scripts to `frontend/package.json`, `build:all` and `test:all` to root `package.json`, and a `frontend` CI job to `.github/workflows/backend-ci.yml`.
+  - Verified: root typecheck, root vitest (141/141), backend vitest (85/85), frontend vitest (26/26), frontend build, and `data:check` (13 schemes) all pass.
 
 ## Current Stage
-- Stage 0 verification & push, then moving to Stage 1 (Make Everything Green).
+- Stage 2: Backend Completion.
 
 ## Next
-- Stage 1: Fix stale backend test counts, add frontend CI job, add root `build:all` / `test:all` scripts, verify all tests + `data:check` pass.
-- Stage 2: Backend completion (`/quick-check`, `/saved`, `/applications`, `/plan`, `/compare`, `/preflight/:slug`, `/conflicts`).
-- Stage 3: Frontend completion (data bundle from `data/schemes`, placeholder pages, SchemeDetail sections, Unlock Engine, accessibility, tests).
+- Stage 2: Add `/quick-check`, `/saved`, `/applications`, `/plan`, `/compare`, `/preflight/:slug`, `/conflicts`, migration `005_saved_and_applications.sql`, and Supertest tests.
+- Stage 3: Frontend completion.
 - Stage 4: Engine, AI (`translate.ts`), and Data verification/expansion via browser.
 - Stage 5: Docs and Deploy readiness.
 - Stage 6: Clean install verification and PR link.
