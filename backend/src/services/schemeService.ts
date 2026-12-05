@@ -1,9 +1,8 @@
 import { query, checkDatabaseHealth } from '../db';
 import { SchemeQueryInput } from '../schemas/schemeSchema';
 import { NotFoundError } from '../errors/AppError';
-import fs from 'fs';
-import path from 'path';
-import { Scheme, validateScheme } from '@scholarpath/engine';
+import { loadVerifiedSchemes } from './engineAdapter';
+import { mapSchemeToDbRecord } from '../cli/seedData';
 
 export interface SchemeRecord {
   id: string;
@@ -40,86 +39,49 @@ export interface PaginatedSchemes {
   };
 }
 
-// The canonical catalog is also used as the offline/test fallback so it cannot
-// drift from the records that the seeder writes to PostgreSQL.
-function loadCanonicalSchemes(): SchemeRecord[] {
-  const schemesDir = path.resolve(__dirname, '../../../data/schemes');
-  if (!fs.existsSync(schemesDir)) return [];
+let cachedFallbackSchemes: SchemeRecord[] | null = null;
 
-  return fs.readdirSync(schemesDir)
-    .filter((file) => file.endsWith('.json'))
-    .sort((a, b) => a.localeCompare(b))
-    .flatMap((file) => {
-      const parsed: unknown = JSON.parse(fs.readFileSync(path.join(schemesDir, file), 'utf-8'));
-      const validation = validateScheme(parsed);
-      if (!validation.success || !validation.data) {
-        throw new Error(`Invalid canonical scheme dataset ${file}: ${validation.errors?.join('; ')}`);
-      }
-      const scheme: Scheme = validation.data;
-      const isState = Boolean(scheme.state) || scheme.authorityType === 'STATE_GOVT';
-      const rawScheme = scheme as Scheme & { applicationUrl?: string };
-      const casteRule = scheme.rules.find((rule) => rule.key.endsWith('casteCategory'));
-      const category = typeof casteRule?.expectedValue === 'string'
-        ? casteRule.expectedValue
-        : scheme.rules.some((rule) => rule.key.endsWith('isSingleGirlChild'))
-          ? 'SINGLE_GIRL_CHILD'
-          : scheme.rules.some((rule) => rule.key.endsWith('gender') && rule.expectedValue === 'FEMALE')
-            ? 'FEMALE'
-            : scheme.id.includes('central-sector') ? 'MERIT_CUM_MEANS' : null;
-      const financialBenefit = scheme.benefitDetails.description || (scheme.benefitDetails.financialAmountPerYear
-        ? `₹${scheme.benefitDetails.financialAmountPerYear.toLocaleString('en-IN')}` : null);
-      const now = new Date(0).toISOString();
-
-      return [{
-        id: scheme.id,
-        slug: scheme.id,
-        title: scheme.title,
-        shortDescription: scheme.shortDescription,
-        fullDescription: scheme.shortDescription,
-        type: scheme.schemeType.toLowerCase(),
-        scope: isState ? 'state' : 'central',
-        state: scheme.state ?? null,
-        authority: scheme.offeringAuthority,
-        category,
-        financialBenefit,
-        deadline: scheme.applicationWindow.endDate,
-        isActive: true,
-        officialUrl: scheme.officialUrl,
-        applicationUrl: rawScheme.applicationUrl ?? scheme.officialUrl,
-        details: {
-          authorityType: scheme.authorityType,
-          benefitDetails: scheme.benefitDetails,
-          applicationWindow: scheme.applicationWindow,
-          requiredCertificates: scheme.requiredCertificates,
-          estimatedIssuanceDays: scheme.estimatedIssuanceDays ?? {},
-          isDemo: scheme.isDemo,
-          version: scheme.version
-        },
-        rules: scheme.rules,
-        requiredDocuments: scheme.requiredCertificates.map((type) => ({ type: type.toLowerCase(), name: type.replace(/_/g, ' ') })),
-        sources: scheme.sourceCitation ? [scheme.sourceCitation] : [],
-        trustData: {
-          tier: scheme.sourceCitation.tier,
-          portalName: scheme.sourceCitation.portalName,
-          url: scheme.sourceCitation.url,
-          clauseRef: scheme.sourceCitation.clauseRef,
-          verifiedDate: scheme.sourceCitation.verifiedDate,
-          lastVerified: scheme.sourceCitation.verifiedDate
-        },
-        createdAt: now,
-        updatedAt: now
-      }];
-    });
+function getFallbackSchemes(): SchemeRecord[] {
+  if (cachedFallbackSchemes) {
+    return cachedFallbackSchemes;
+  }
+  const now = new Date().toISOString();
+  cachedFallbackSchemes = loadVerifiedSchemes().map((scheme) => {
+    const rec = mapSchemeToDbRecord(scheme);
+    return {
+      id: rec.slug,
+      slug: rec.slug,
+      title: rec.title,
+      shortDescription: rec.shortDescription,
+      fullDescription: rec.fullDescription,
+      type: rec.type,
+      scope: rec.scope,
+      state: rec.state,
+      authority: rec.authority,
+      category: rec.category,
+      financialBenefit: rec.financialBenefit,
+      deadline: rec.deadline,
+      isActive: rec.isActive,
+      officialUrl: rec.officialUrl,
+      applicationUrl: rec.applicationUrl,
+      details: rec.details,
+      rules: rec.rules,
+      requiredDocuments: rec.requiredDocuments,
+      sources: rec.sources,
+      trustData: rec.trustData,
+      createdAt: now,
+      updatedAt: now
+    };
+  });
+  return cachedFallbackSchemes;
 }
-
-const seedSchemes = loadCanonicalSchemes();
 
 export async function getSchemes(input: SchemeQueryInput): Promise<PaginatedSchemes> {
   const isDbHealthy = await checkDatabaseHealth();
 
   if (!isDbHealthy) {
     // Perform in-memory filtering & pagination
-    let filtered = [...seedSchemes];
+    let filtered = [...getFallbackSchemes()];
 
     const searchTerm = (input.q || input.search)?.toLowerCase();
     if (searchTerm) {
@@ -157,11 +119,13 @@ export async function getSchemes(input: SchemeQueryInput): Promise<PaginatedSche
       filtered = filtered.filter((scheme) => !scheme.deadline || scheme.deadline >= today);
     }
 
-    const sortBy = input.sortBy === 'deadline' ? 'deadline' : 'title';
+    const sortField = input.sortBy === 'deadline'
+      ? 'deadline'
+      : input.sortBy === 'created_at' ? 'createdAt' : 'title';
     const direction = input.sortOrder === 'desc' ? -1 : 1;
     filtered.sort((left, right) => {
-      const leftValue = sortBy === 'deadline' ? left.deadline : left.title;
-      const rightValue = sortBy === 'deadline' ? right.deadline : right.title;
+      const leftValue = left[sortField];
+      const rightValue = right[sortField];
       if (!leftValue) return rightValue ? 1 : 0;
       if (!rightValue) return -1;
       return leftValue.localeCompare(rightValue) * direction;
@@ -299,7 +263,7 @@ export async function getSchemeBySlug(slug: string): Promise<SchemeRecord> {
   const isDbHealthy = await checkDatabaseHealth();
 
   if (!isDbHealthy) {
-    const found = seedSchemes.find((s) => s.slug === slug && s.isActive);
+    const found = getFallbackSchemes().find((s) => s.slug === slug && s.isActive);
     if (!found) {
       throw new NotFoundError(`Scheme with slug '${slug}' not found`);
     }

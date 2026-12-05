@@ -17,7 +17,15 @@ describe('Database Migration Runner', () => {
           return Promise.resolve({ rows: [] });
         }
         if (queryText.includes('SELECT name FROM _schema_migrations')) {
-          return Promise.resolve({ rows: [{ name: '001_initial_schema.sql' }, { name: '002_add_imported_by.sql' }, { name: '003_create_scheme_audit.sql' }, { name: '004_create_dataset_info.sql' }] });
+          return Promise.resolve({
+            rows: [
+              { name: '001_initial_schema.sql' },
+              { name: '002_add_imported_by.sql' },
+              { name: '003_create_scheme_audit.sql' },
+              { name: '004_create_dataset_info.sql' },
+              { name: '005_saved_and_applications.sql' }
+            ]
+          });
         }
         return Promise.resolve({ rows: [] });
       }),
@@ -33,7 +41,8 @@ describe('Database Migration Runner', () => {
       '001_initial_schema.sql',
       '002_add_imported_by.sql',
       '003_create_scheme_audit.sql',
-      '004_create_dataset_info.sql'
+      '004_create_dataset_info.sql',
+      '005_saved_and_applications.sql'
     ]);
     expect(mockClient.release).toHaveBeenCalled();
   });

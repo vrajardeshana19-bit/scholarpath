@@ -17,6 +17,13 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Guard against merge conflict markers
+        run: |
+          if git grep -nE "^(<<<<<<<|>>>>>>>)" -- . ':!*.md'; then
+            echo "Merge conflict markers found!"
+            exit 1
+          fi
+
       - name: Setup Node.js 20
         uses: actions/setup-node@v4
         with:
@@ -44,3 +51,38 @@ jobs:
 
       - name: Run Data Check
         run: npm run data:check
+
+  frontend:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Guard against merge conflict markers
+        run: |
+          if git grep -nE "^(<<<<<<<|>>>>>>>)" -- . ':!*.md'; then
+            echo "Merge conflict markers found!"
+            exit 1
+          fi
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build engine package
+        run: npm --workspace=engine run build
+
+      - name: Run frontend typecheck
+        run: npm --workspace=frontend run typecheck
+
+      - name: Run frontend tests
+        run: npm --workspace=frontend run test
+
+      - name: Build frontend
+        run: npm --workspace=frontend run build

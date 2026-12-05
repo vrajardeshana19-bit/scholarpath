@@ -12,6 +12,9 @@ import { profileRouter } from './routes/profile';
 import { documentRouter } from './routes/documents';
 import { schemeRouter } from './routes/schemes';
 import { eligibilityRouter } from './routes/eligibility';
+import { savedRouter } from './routes/saved';
+import { applicationsRouter } from './routes/applications';
+import { workflowRouter } from './routes/workflow';
 import { NotFoundError } from './errors/AppError';
 
 export function createApp(): Express {
@@ -63,6 +66,9 @@ export function createApp(): Express {
   app.use('/', documentRouter);
   app.use('/', schemeRouter);
   app.use('/', eligibilityRouter);
+  app.use('/', savedRouter);
+  app.use('/', applicationsRouter);
+  app.use('/', workflowRouter);
 
   // Mount API v1 prefix aliases
   app.use('/api/v1', authRouter);
@@ -70,6 +76,9 @@ export function createApp(): Express {
   app.use('/api/v1', documentRouter);
   app.use('/api/v1', schemeRouter);
   app.use('/api/v1', eligibilityRouter);
+  app.use('/api/v1', savedRouter);
+  app.use('/api/v1', applicationsRouter);
+  app.use('/api/v1', workflowRouter);
 
   // 8. 404 Catch-All for Undefined Endpoints
   app.use((_req, _res, next) => {

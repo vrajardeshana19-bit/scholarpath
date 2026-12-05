@@ -23,9 +23,12 @@ describe('Scheme Endpoints (/schemes, /schemes/:slug)', () => {
     expect(response.status).toBe(200);
     expect(response.body.data).toBeInstanceOf(Array);
     expect(response.body.data.length).toBeGreaterThan(0);
-    // Search should find the canonical Karnataka SSP record.
-    expect(response.body.data[0].slug).toBe('karnataka-ssp-post-matric');
-    expect(response.body.data[0].title).toBe('Karnataka SSP Post-Matric Scholarship & Fee Reimbursement');
+    // Search results now include multiple Karnataka schemes; verify the canonical SSP record is among them.
+    const karnatakaSsp = response.body.data.find(
+      (scheme: { slug: string }) => scheme.slug === 'karnataka-ssp-post-matric'
+    );
+    expect(karnatakaSsp).toBeDefined();
+    expect(karnatakaSsp.title).toBe('Karnataka SSP Post-Matric Scholarship & Fee Reimbursement');
   });
 
   it('filters schemes by scope and type', async () => {
