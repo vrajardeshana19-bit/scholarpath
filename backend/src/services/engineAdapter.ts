@@ -18,6 +18,11 @@ import { ProfileRecord } from './profileService';
 import { DocumentRecord } from './documentService';
 import { NotFoundError } from '../errors/AppError';
 
+/** Returns today's date as a UTC calendar date for stable eligibility boundaries. */
+export function getCurrentDate(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
 export const VALID_CERTIFICATE_TYPES = new Set<string>([
   'INCOME_CERTIFICATE',
   'CASTE_CERTIFICATE',
@@ -32,7 +37,7 @@ export const VALID_CERTIFICATE_TYPES = new Set<string>([
 /**
  * Calculates a student's age given their date of birth string and a reference date.
  */
-export function calculateAge(dateOfBirth?: string | null, referenceDate: string = '2026-10-05'): number {
+export function calculateAge(dateOfBirth?: string | null, referenceDate: string = getCurrentDate()): number {
   if (!dateOfBirth) return 0;
   const birth = new Date(dateOfBirth);
   const ref = new Date(referenceDate);
@@ -51,7 +56,7 @@ export function calculateAge(dateOfBirth?: string | null, referenceDate: string 
  */
 export function mapDocumentsToCertificates(
   documents: DocumentRecord[],
-  referenceDate: string = '2026-10-05'
+  referenceDate: string = getCurrentDate()
 ): StudentCertificate[] {
   const certificates: StudentCertificate[] = [];
   const refDate = referenceDate.slice(0, 10);
@@ -93,7 +98,7 @@ export function mapDocumentsToCertificates(
 export function mapToEngineProfile(
   profile: ProfileRecord,
   documents: DocumentRecord[],
-  referenceDate: string = '2026-10-05'
+  referenceDate: string = getCurrentDate()
 ): StudentProfile {
   const extra = (profile.extraAttributes ?? {}) as Record<string, unknown>;
 
@@ -302,7 +307,7 @@ export interface EngineAdapter {
 
 export class LiveEngineAdapter implements EngineAdapter {
   async evaluate(options: EvaluateOptions): Promise<EvaluateResult> {
-    const today = options.today || '2026-10-05';
+    const today = options.today ?? getCurrentDate();
     const studentProfile = mapToEngineProfile(options.profile, options.documents, today);
 
     if (options.schemeSlug) {
@@ -345,7 +350,7 @@ export class LiveEngineAdapter implements EngineAdapter {
     profile: ProfileRecord,
     documents: DocumentRecord[],
     schemeSlug: string,
-    today: string = '2026-10-05'
+    today: string = getCurrentDate()
   ) {
     const scheme = loadVerifiedScheme(schemeSlug);
     if (!scheme) {

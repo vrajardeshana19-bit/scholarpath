@@ -1,6 +1,9 @@
 import { query, checkDatabaseHealth } from '../db';
 import { SchemeQueryInput } from '../schemas/schemeSchema';
 import { NotFoundError } from '../errors/AppError';
+import fs from 'fs';
+import path from 'path';
+import { Scheme, validateScheme } from '@scholarpath/engine';
 
 export interface SchemeRecord {
   id: string;
@@ -37,57 +40,79 @@ export interface PaginatedSchemes {
   };
 }
 
-// In-memory initial seed for test mode or offline operation
-const seedSchemes: SchemeRecord[] = [
-  {
-    id: 'scheme-001',
-    slug: 'post-matric-scholarship-obc',
-    title: 'Post-Matric Scholarship for OBC Students',
-    shortDescription: 'Financial assistance for OBC post-matriculation students',
-    fullDescription: 'Provides financial support for post-secondary education of students belonging to OBC category.',
-    type: 'scholarship',
-    scope: 'state',
-    state: 'Karnataka',
-    authority: 'Department of Social Welfare',
-    category: 'OBC',
-    financialBenefit: 'Up to ₹15,000 per annum',
-    deadline: '2026-10-31',
-    isActive: true,
-    officialUrl: 'https://scholarships.gov.in',
-    applicationUrl: 'https://postmatric.karnataka.gov.in',
-    details: { eligibilitySummary: 'OBC students with family income <= 2.5 LPA' },
-    rules: [{ code: 'INCOME_LE_250K', field: 'annualFamilyIncome', op: 'LTE', value: 250000 }],
-    requiredDocuments: [{ type: 'income_certificate', name: 'Income Certificate' }],
-    sources: [{ name: 'Social Welfare Gazette 2026', url: 'https://sw.kar.nic.in' }],
-    trustData: { trustScore: 95, verified: true },
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString()
-  },
-  {
-    id: 'scheme-002',
-    slug: 'central-sector-scheme-university-students',
-    title: 'Central Sector Scheme of Scholarships for College and University Students',
-    shortDescription: 'Financial assistance for meritorious students from low income families',
-    fullDescription: 'Scholarship awarded to meritorious students for pursuing higher studies in degree courses.',
-    type: 'scholarship',
-    scope: 'central',
-    state: null,
-    authority: 'Ministry of Education',
-    category: 'MERIT_CUM_MEANS',
-    financialBenefit: '₹12,000 per annum at Graduation level',
-    deadline: '2026-10-31',
-    isActive: true,
-    officialUrl: 'https://scholarships.gov.in',
-    applicationUrl: 'https://scholarships.gov.in',
-    details: { eligibilitySummary: 'Above 80th percentile in Class 12 board' },
-    rules: [{ code: 'PERCENTILE_GE_80', field: 'academicPercentage', op: 'GTE', value: 80 }],
-    requiredDocuments: [{ type: 'marksheet_12th', name: 'Class 12 Marksheet' }],
-    sources: [{ name: 'MoE Guidelines 2026', url: 'https://education.gov.in' }],
-    trustData: { trustScore: 98, verified: true },
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString()
-  }
-];
+// The canonical catalog is also used as the offline/test fallback so it cannot
+// drift from the records that the seeder writes to PostgreSQL.
+function loadCanonicalSchemes(): SchemeRecord[] {
+  const schemesDir = path.resolve(__dirname, '../../../data/schemes');
+  if (!fs.existsSync(schemesDir)) return [];
+
+  return fs.readdirSync(schemesDir)
+    .filter((file) => file.endsWith('.json'))
+    .sort((a, b) => a.localeCompare(b))
+    .flatMap((file) => {
+      const parsed: unknown = JSON.parse(fs.readFileSync(path.join(schemesDir, file), 'utf-8'));
+      const validation = validateScheme(parsed);
+      if (!validation.success || !validation.data) {
+        throw new Error(`Invalid canonical scheme dataset ${file}: ${validation.errors?.join('; ')}`);
+      }
+      const scheme: Scheme = validation.data;
+      const isState = Boolean(scheme.state) || scheme.authorityType === 'STATE_GOVT';
+      const rawScheme = scheme as Scheme & { applicationUrl?: string };
+      const casteRule = scheme.rules.find((rule) => rule.key.endsWith('casteCategory'));
+      const category = typeof casteRule?.expectedValue === 'string'
+        ? casteRule.expectedValue
+        : scheme.rules.some((rule) => rule.key.endsWith('isSingleGirlChild'))
+          ? 'SINGLE_GIRL_CHILD'
+          : scheme.rules.some((rule) => rule.key.endsWith('gender') && rule.expectedValue === 'FEMALE')
+            ? 'FEMALE'
+            : scheme.id.includes('central-sector') ? 'MERIT_CUM_MEANS' : null;
+      const financialBenefit = scheme.benefitDetails.description || (scheme.benefitDetails.financialAmountPerYear
+        ? `₹${scheme.benefitDetails.financialAmountPerYear.toLocaleString('en-IN')}` : null);
+      const now = new Date(0).toISOString();
+
+      return [{
+        id: scheme.id,
+        slug: scheme.id,
+        title: scheme.title,
+        shortDescription: scheme.shortDescription,
+        fullDescription: scheme.shortDescription,
+        type: scheme.schemeType.toLowerCase(),
+        scope: isState ? 'state' : 'central',
+        state: scheme.state ?? null,
+        authority: scheme.offeringAuthority,
+        category,
+        financialBenefit,
+        deadline: scheme.applicationWindow.endDate,
+        isActive: true,
+        officialUrl: scheme.officialUrl,
+        applicationUrl: rawScheme.applicationUrl ?? scheme.officialUrl,
+        details: {
+          authorityType: scheme.authorityType,
+          benefitDetails: scheme.benefitDetails,
+          applicationWindow: scheme.applicationWindow,
+          requiredCertificates: scheme.requiredCertificates,
+          estimatedIssuanceDays: scheme.estimatedIssuanceDays ?? {},
+          isDemo: scheme.isDemo,
+          version: scheme.version
+        },
+        rules: scheme.rules,
+        requiredDocuments: scheme.requiredCertificates.map((type) => ({ type: type.toLowerCase(), name: type.replace(/_/g, ' ') })),
+        sources: scheme.sourceCitation ? [scheme.sourceCitation] : [],
+        trustData: {
+          tier: scheme.sourceCitation.tier,
+          portalName: scheme.sourceCitation.portalName,
+          url: scheme.sourceCitation.url,
+          clauseRef: scheme.sourceCitation.clauseRef,
+          verifiedDate: scheme.sourceCitation.verifiedDate,
+          lastVerified: scheme.sourceCitation.verifiedDate
+        },
+        createdAt: now,
+        updatedAt: now
+      }];
+    });
+}
+
+const seedSchemes = loadCanonicalSchemes();
 
 export async function getSchemes(input: SchemeQueryInput): Promise<PaginatedSchemes> {
   const isDbHealthy = await checkDatabaseHealth();
@@ -126,6 +151,21 @@ export async function getSchemes(input: SchemeQueryInput): Promise<PaginatedSche
     if (input.category) {
       filtered = filtered.filter((s) => s.category?.toLowerCase() === input.category?.toLowerCase());
     }
+
+    if (input.deadline === 'active_only') {
+      const today = new Date().toISOString().slice(0, 10);
+      filtered = filtered.filter((scheme) => !scheme.deadline || scheme.deadline >= today);
+    }
+
+    const sortBy = input.sortBy === 'deadline' ? 'deadline' : 'title';
+    const direction = input.sortOrder === 'desc' ? -1 : 1;
+    filtered.sort((left, right) => {
+      const leftValue = sortBy === 'deadline' ? left.deadline : left.title;
+      const rightValue = sortBy === 'deadline' ? right.deadline : right.title;
+      if (!leftValue) return rightValue ? 1 : 0;
+      if (!rightValue) return -1;
+      return leftValue.localeCompare(rightValue) * direction;
+    });
 
     const total = filtered.length;
     const page = input.page;

@@ -62,4 +62,42 @@ describe('Database Migration Runner', () => {
     expect(result.skipped).toEqual([]);
     expect(mockClient.release).toHaveBeenCalled();
   });
+
+  it('applies migrations in filename order even when the filesystem returns them unsorted', async () => {
+    const migrationFiles = [
+      '004_create_dataset_info.sql',
+      '002_add_imported_by.sql',
+      '003_create_scheme_audit.sql',
+      '001_initial_schema.sql'
+    ];
+    const appliedSql: string[] = [];
+    const mockClient = {
+      query: vi.fn().mockImplementation((queryText: string) => {
+        if (queryText.includes('SELECT name FROM _schema_migrations')) {
+          return Promise.resolve({ rows: [] });
+        }
+        if (queryText.startsWith('-- migration:')) {
+          appliedSql.push(queryText.trim());
+        }
+        return Promise.resolve({ rows: [] });
+      }),
+      release: vi.fn()
+    };
+
+    vi.spyOn(pool, 'connect').mockResolvedValue(mockClient as unknown as PoolClient);
+    vi.spyOn(fs, 'readdirSync').mockReturnValue(migrationFiles as unknown as fs.Dirent[]);
+    vi.spyOn(fs, 'readFileSync').mockImplementation(((filePath: fs.PathOrFileDescriptor) =>
+      `-- migration:${String(filePath).split(/[\\/]/).pop()}`) as typeof fs.readFileSync);
+
+    const result = await runMigrations();
+
+    expect(result.applied).toEqual([
+      '001_initial_schema.sql',
+      '002_add_imported_by.sql',
+      '003_create_scheme_audit.sql',
+      '004_create_dataset_info.sql'
+    ]);
+    expect(appliedSql).toEqual(result.applied.map((file) => `-- migration:${file}`));
+    expect(mockClient.release).toHaveBeenCalled();
+  });
 });

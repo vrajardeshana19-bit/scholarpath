@@ -1,9 +1,10 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import {
   engineAdapter,
   mapToEngineProfile,
   calculateAge,
   mapDocumentsToCertificates,
+  getCurrentDate,
   loadVerifiedSchemes,
   loadVerifiedScheme
 } from '../src/services/engineAdapter';
@@ -11,6 +12,30 @@ import { ProfileRecord } from '../src/services/profileService';
 import { DocumentRecord } from '../src/services/documentService';
 
 describe('Engine Adapter & Domain Mapper', () => {
+  it('uses the current UTC date by default while allowing an injected evaluation date', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-05T18:30:00.000Z'));
+    try {
+      expect(getCurrentDate()).toBe('2026-12-05');
+      expect(calculateAge('2005-12-10')).toBe(20);
+      expect(calculateAge('2005-12-10', '2026-12-11')).toBe(21);
+
+      const profile: ProfileRecord = { userId: 'date-check-student', dateOfBirth: '2005-12-10' };
+      const currentEvaluation = await engineAdapter.evaluate({ profile, documents: [], schemeSlug: 'nsp-post-matric-sc' });
+      const injectedEvaluation = await engineAdapter.evaluate({
+        profile,
+        documents: [],
+        schemeSlug: 'nsp-post-matric-sc',
+        today: '2026-12-11'
+      });
+
+      expect(currentEvaluation.today).toBe('2026-12-05');
+      expect(injectedEvaluation.today).toBe('2026-12-11');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('correctly calculates age from date of birth against reference date', () => {
     // Born 2006-05-15, reference 2026-10-05 -> 20 years old
     expect(calculateAge('2006-05-15', '2026-10-05')).toBe(20);

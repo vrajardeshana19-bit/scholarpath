@@ -1,8 +1,8 @@
 import fs from 'fs';
 import path from 'path';
+import { validateScheme } from '@scholarpath/engine';
 
-export async function checkData(): Promise<void> {
-  const schemesDir = path.resolve(__dirname, '../../../data/schemes');
+export async function checkData(schemesDir: string = path.resolve(__dirname, '../../../data/schemes')): Promise<void> {
 
   console.log('[Data Check] Validating scheme datasets...');
 
@@ -25,13 +25,9 @@ export async function checkData(): Promise<void> {
       const content = fs.readFileSync(filePath, 'utf-8');
       const json = JSON.parse(content);
 
-      const id = json.id || json.slug;
-      const title = json.title;
-      const type = json.schemeType || json.type;
-      const authority = json.offeringAuthority || json.authority;
-
-      if (!id || !title || !type || !authority) {
-        console.error(`[Data Check] Error in ${file}: missing required fields (id/slug, title, schemeType/type, offeringAuthority/authority)`);
+      const validation = validateScheme(json);
+      if (!validation.success) {
+        console.error(`[Data Check] Schema error in ${file}: ${validation.errors?.join('; ') ?? 'invalid scheme data'}`);
         errorCount++;
       }
     } catch (err) {

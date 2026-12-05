@@ -16,7 +16,7 @@ export const eligibilityRouter = Router();
  *
  * Request Body (optional):
  * - schemeSlug?: string (evaluate a single specific scheme instead of all schemes)
- * - today?: string (ISO date string YYYY-MM-DD, defaults to 2026-10-05)
+ * - today?: string (ISO date string YYYY-MM-DD, defaults to the current UTC date)
  */
 eligibilityRouter.post('/eligibility/evaluate', requireAuth, async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -58,7 +58,7 @@ eligibilityRouter.post('/eligibility/evaluate', requireAuth, async (req: Request
  * Request Body (optional):
  * - schemeSlug?: string (explain a specific scheme match, or omit to explain all matches)
  * - language?: 'en' | 'kn' | 'hi' (default: 'en')
- * - today?: string (ISO date string YYYY-MM-DD, defaults to 2026-10-05)
+ * - today?: string (ISO date string YYYY-MM-DD, defaults to the current UTC date)
  */
 eligibilityRouter.post('/eligibility/explain', requireAuth, async (req: Request, res: Response, next: NextFunction) => {
   try {
