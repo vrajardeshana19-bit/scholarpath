@@ -1,4 +1,4 @@
-import { engineAdapter, mapToEngineProfile } from './engineAdapter';
+import { engineAdapter, getCurrentDate, mapToEngineProfile } from './engineAdapter';
 import { getProfileByUserId } from './profileService';
 import { getDocumentsByUserId } from './documentService';
 import { NotFoundError } from '../errors/AppError';
@@ -210,7 +210,7 @@ export async function explainEligibility(
   }
 
   const documents = await getDocumentsByUserId(options.userId);
-  const today = options.today || '2026-10-05';
+  const today = options.today ?? getCurrentDate();
   const language = options.language || 'en';
 
   const studentProfile = mapToEngineProfile(profile, documents, today);

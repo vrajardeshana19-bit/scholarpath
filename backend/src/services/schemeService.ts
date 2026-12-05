@@ -114,6 +114,23 @@ export async function getSchemes(input: SchemeQueryInput): Promise<PaginatedSche
       filtered = filtered.filter((s) => s.category?.toLowerCase() === input.category?.toLowerCase());
     }
 
+    if (input.deadline === 'active_only') {
+      const today = new Date().toISOString().slice(0, 10);
+      filtered = filtered.filter((scheme) => !scheme.deadline || scheme.deadline >= today);
+    }
+
+    const sortField = input.sortBy === 'deadline'
+      ? 'deadline'
+      : input.sortBy === 'created_at' ? 'createdAt' : 'title';
+    const direction = input.sortOrder === 'desc' ? -1 : 1;
+    filtered.sort((left, right) => {
+      const leftValue = left[sortField];
+      const rightValue = right[sortField];
+      if (!leftValue) return rightValue ? 1 : 0;
+      if (!rightValue) return -1;
+      return leftValue.localeCompare(rightValue) * direction;
+    });
+
     const total = filtered.length;
     const page = input.page;
     const limit = input.limit;

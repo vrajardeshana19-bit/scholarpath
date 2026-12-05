@@ -1,4 +1,11 @@
 import { z } from 'zod';
+import dotenv from 'dotenv';
+import path from 'path';
+
+// Support both documented local locations. Existing shell/deployment values
+// take precedence; backend/.env is more specific than the repository-root .env.
+dotenv.config({ path: path.resolve(__dirname, '../../.env'), quiet: true });
+dotenv.config({ path: path.resolve(__dirname, '../../../.env'), quiet: true });
 
 const envSchema = z
   .object({

@@ -23,10 +23,12 @@ describe('Scheme Endpoints (/schemes, /schemes/:slug)', () => {
     expect(response.status).toBe(200);
     expect(response.body.data).toBeInstanceOf(Array);
     expect(response.body.data.length).toBeGreaterThan(0);
-    // All returned results should match Karnataka and include the Karnataka SSP scheme
-    expect(
-      response.body.data.some((s: { slug: string }) => s.slug === 'karnataka-ssp-post-matric')
-    ).toBe(true);
+    // Search results now include multiple Karnataka schemes; verify the canonical SSP record is among them.
+    const karnatakaSsp = response.body.data.find(
+      (scheme: { slug: string }) => scheme.slug === 'karnataka-ssp-post-matric'
+    );
+    expect(karnatakaSsp).toBeDefined();
+    expect(karnatakaSsp.title).toBe('Karnataka SSP Post-Matric Scholarship & Fee Reimbursement');
   });
 
   it('filters schemes by scope and type', async () => {
@@ -46,10 +48,12 @@ describe('Scheme Endpoints (/schemes, /schemes/:slug)', () => {
     expect(response.status).toBe(200);
     expect(response.body.scheme).toBeDefined();
     expect(response.body.scheme.slug).toBe('karnataka-ssp-post-matric');
-    expect(response.body.scheme.title).toContain('Karnataka SSP');
+    expect(response.body.scheme.title).toBe('Karnataka SSP Post-Matric Scholarship & Fee Reimbursement');
+    expect(response.body.scheme.officialUrl).toBe('https://ssp.postmatric.karnataka.gov.in');
     expect(response.body.scheme.rules).toBeInstanceOf(Array);
     expect(response.body.scheme.requiredDocuments).toBeInstanceOf(Array);
     expect(response.body.scheme.trustData).toBeDefined();
+    expect(response.body.scheme.rules[0].key).toBe('demographics.domicileState');
   });
 
   it('returns 404 NOT_FOUND for non-existent scheme slug', async () => {
