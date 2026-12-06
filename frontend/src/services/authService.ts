@@ -35,6 +35,30 @@ export class AuthService {
       createdAt: new Date().toISOString(),
     };
 
+    const baseUrl = (
+      (typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_BASE_URL) ||
+      'http://localhost:3001/api/v1'
+    ).replace(/\/+$/, '');
+
+    try {
+      const res = await fetch(`${baseUrl}/auth/session`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Demo-User-Id': user.id,
+        },
+        body: JSON.stringify({ email: user.email }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { user?: { uid?: string } };
+        if (data.user?.uid) {
+          user.id = data.user.uid;
+        }
+      }
+    } catch {
+      // Fall back to local session if backend is unreachable
+    }
+
     localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(user));
     return user;
   }
@@ -59,6 +83,30 @@ export class AuthService {
       profileCompleted: false, // New users start with incomplete profile onboarding
       createdAt: new Date().toISOString(),
     };
+
+    const baseUrl = (
+      (typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_BASE_URL) ||
+      'http://localhost:3001/api/v1'
+    ).replace(/\/+$/, '');
+
+    try {
+      const res = await fetch(`${baseUrl}/auth/session`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Demo-User-Id': newUser.id,
+        },
+        body: JSON.stringify({ email: newUser.email }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { user?: { uid?: string } };
+        if (data.user?.uid) {
+          newUser.id = data.user.uid;
+        }
+      }
+    } catch {
+      // Fall back to local session if backend is unreachable
+    }
 
     localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(newUser));
     return newUser;
