@@ -228,4 +228,72 @@ describe('Engine Adapter & Domain Mapper', () => {
     expect(result.summary.eligibleCount).toBe(1);
     expect(result.summary.totalFinancialOpportunity).toBe(13500);
   });
+
+  it('maps snake_case educationLevel (class_10, class_12, phd) and extraAttributes district/areaType/documents', () => {
+    const class10Profile = mapToEngineProfile(
+      {
+        userId: 'snake-1',
+        educationLevel: 'class_10',
+        extraAttributes: { currentDistrict: 'Mysuru', urbanRural: 'RURAL' }
+      },
+      []
+    );
+    expect(class10Profile.academic.educationLevel).toBe('SCHOOL_CLASS_9_10');
+    expect(class10Profile.demographics.district).toBe('Mysuru');
+    expect(class10Profile.demographics.areaType).toBe('RURAL');
+
+    const class12Profile = mapToEngineProfile({ userId: 'snake-2', educationLevel: 'class_12' }, []);
+    expect(class12Profile.academic.educationLevel).toBe('SCHOOL_CLASS_11_12');
+
+    const phdProfile = mapToEngineProfile(
+      {
+        userId: 'snake-3',
+        educationLevel: 'phd',
+        extraAttributes: {
+          documents: [
+            {
+              id: 'extra-inc',
+              documentType: 'INCOME_CERTIFICATE',
+              issuer: 'Tahsildar',
+              issueDate: '2026-05-01',
+              availabilityStatus: 'AVAILABLE'
+            },
+            {
+              id: 'extra-marks',
+              documentType: 'MARKS_CARD_12TH',
+              issuer: 'DPUE',
+              issueDate: '2025-05-01',
+              availabilityStatus: 'AVAILABLE'
+            },
+            {
+              id: 'extra-missing',
+              documentType: 'DOMICILE_CERTIFICATE',
+              availabilityStatus: 'MISSING'
+            }
+          ]
+        }
+      },
+      [
+        {
+          id: 'sql-inc',
+          userId: 'snake-3',
+          type: 'INCOME_CERTIFICATE',
+          issuer: 'SQL Tahsildar',
+          issuedOn: '2026-06-01',
+          validUntil: '2027-06-01',
+          createdAt: '2026-06-01T00:00:00Z',
+          updatedAt: '2026-06-01T00:00:00Z'
+        }
+      ],
+      '2026-10-05'
+    );
+
+    expect(phdProfile.academic.educationLevel).toBe('DOCTORAL');
+    // Merged & deduplicated: INCOME_CERTIFICATE from SQL (takes precedence) + MARKSHEET from extraAttributes; MISSING skipped
+    expect(phdProfile.certificates.length).toBe(2);
+    const inc = phdProfile.certificates.find((c) => c.type === 'INCOME_CERTIFICATE');
+    expect(inc?.issuingAuthority).toBe('SQL Tahsildar');
+    const marks = phdProfile.certificates.find((c) => c.type === 'MARKSHEET');
+    expect(marks?.status).toBe('VALID');
+  });
 });

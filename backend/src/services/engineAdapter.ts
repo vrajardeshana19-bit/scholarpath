@@ -34,6 +34,38 @@ export const VALID_CERTIFICATE_TYPES = new Set<string>([
   'RATION_CARD'
 ]);
 
+const EDUCATION_LEVEL_MAP: Record<string, EducationLevel> = {
+  SCHOOL_CLASS_1_8: 'SCHOOL_CLASS_1_8',
+  SCHOOL_CLASS_9_10: 'SCHOOL_CLASS_9_10',
+  CLASS_10: 'SCHOOL_CLASS_9_10',
+  CLASS_10_SSLC: 'SCHOOL_CLASS_9_10',
+  SCHOOL_CLASS_11_12: 'SCHOOL_CLASS_11_12',
+  CLASS_12: 'SCHOOL_CLASS_11_12',
+  CLASS_12_PUC: 'SCHOOL_CLASS_11_12',
+  DIPLOMA: 'DIPLOMA',
+  UNDERGRADUATE: 'UNDERGRADUATE',
+  POSTGRADUATE: 'POSTGRADUATE',
+  DOCTORAL: 'DOCTORAL',
+  PHD: 'DOCTORAL',
+  PHD_RESEARCH: 'DOCTORAL',
+  POST_DOCTORAL: 'POST_DOCTORAL'
+};
+
+/**
+ * Normalizes backend/frontend document type strings into canonical engine CertificateType values.
+ */
+export function normalizeCertificateType(rawType?: string | null): CertificateType | null {
+  const norm = (rawType || '').toUpperCase().trim();
+  if (!norm) return null;
+  if (VALID_CERTIFICATE_TYPES.has(norm)) {
+    return norm as CertificateType;
+  }
+  if (norm.startsWith('MARKS_CARD_') || norm === 'MARKSHEET') {
+    return 'MARKSHEET';
+  }
+  return null;
+}
+
 /**
  * Calculates a student's age given their date of birth string and a reference date.
  */
@@ -62,12 +94,11 @@ export function mapDocumentsToCertificates(
   const refDate = referenceDate.slice(0, 10);
 
   for (const doc of documents) {
-    const rawType = (doc.type || '').toUpperCase().trim();
-    if (!VALID_CERTIFICATE_TYPES.has(rawType)) {
+    const certType = normalizeCertificateType(doc.type);
+    if (!certType) {
       continue;
     }
 
-    const certType = rawType as CertificateType;
     let status: CertificateStatus = 'VALID';
 
     if (doc.validUntil) {
@@ -91,6 +122,93 @@ export function mapDocumentsToCertificates(
   return certificates;
 }
 
+interface ExtraDocumentEntry {
+  id?: string;
+  documentType?: string;
+  type?: string;
+  issuer?: string;
+  issueDate?: string;
+  issuedOn?: string;
+  validUntil?: string | null;
+  expiryDate?: string | null;
+  referenceNumber?: string;
+  availabilityStatus?: string;
+  verificationStatus?: string;
+}
+
+/**
+ * Maps document metadata stored inside `profile.extraAttributes.documents` into
+ * engine StudentCertificate objects, skipping documents explicitly marked MISSING.
+ */
+export function mapExtraDocumentsToCertificates(
+  rawDocs: unknown,
+  referenceDate: string = getCurrentDate()
+): StudentCertificate[] {
+  if (!Array.isArray(rawDocs)) {
+    return [];
+  }
+
+  const refDate = referenceDate.slice(0, 10);
+  const certificates: StudentCertificate[] = [];
+
+  for (const entry of rawDocs) {
+    if (!entry || typeof entry !== 'object') continue;
+    const doc = entry as ExtraDocumentEntry;
+    const certType = normalizeCertificateType(doc.documentType ?? doc.type);
+    if (!certType) continue;
+
+    const availability = doc.availabilityStatus?.toUpperCase().trim();
+    const verification = doc.verificationStatus?.toUpperCase().trim();
+    if (availability === 'MISSING' || verification === 'MISSING') {
+      continue;
+    }
+
+    const expiryRaw = doc.validUntil ?? doc.expiryDate ?? undefined;
+    const validUntil = typeof expiryRaw === 'string' && expiryRaw.length >= 10 ? expiryRaw.slice(0, 10) : undefined;
+    const issuedRaw = doc.issuedOn ?? doc.issueDate ?? undefined;
+    const issuedDate = typeof issuedRaw === 'string' && issuedRaw.length >= 10 ? issuedRaw.slice(0, 10) : undefined;
+
+    let status: CertificateStatus = 'VALID';
+    if (availability === 'EXPIRED' || verification === 'EXPIRED' || (validUntil && validUntil < refDate)) {
+      status = 'EXPIRED';
+    }
+
+    certificates.push({
+      type: certType,
+      isAvailable: true,
+      validUntil,
+      issuedDate,
+      issuingAuthority: typeof doc.issuer === 'string' ? doc.issuer : undefined,
+      certificateNumber: doc.referenceNumber || doc.id || undefined,
+      status
+    });
+  }
+
+  return certificates;
+}
+
+/**
+ * Merges SQL document records and extraAttributes document metadata, deduplicated by certificate type.
+ * Authoritative SQL `documents` table records take precedence on type collisions.
+ */
+export function mergeCertificates(
+  sqlCerts: StudentCertificate[],
+  extraCerts: StudentCertificate[]
+): StudentCertificate[] {
+  const byType = new Map<CertificateType, StudentCertificate>();
+  for (const cert of sqlCerts) {
+    if (!byType.has(cert.type)) {
+      byType.set(cert.type, cert);
+    }
+  }
+  for (const cert of extraCerts) {
+    if (!byType.has(cert.type)) {
+      byType.set(cert.type, cert);
+    }
+  }
+  return Array.from(byType.values());
+}
+
 /**
  * Validated mapper converting backend ProfileRecord and DocumentRecord items
  * into the engine's canonical StudentProfile domain representation.
@@ -102,22 +220,12 @@ export function mapToEngineProfile(
 ): StudentProfile {
   const extra = (profile.extraAttributes ?? {}) as Record<string, unknown>;
 
-  // Academic level normalization
+  // Academic level normalization (supports both snake_case DB enums and engine enums)
   let educationLevel: EducationLevel = 'UNDERGRADUATE';
   if (profile.educationLevel) {
     const normalizedLevel = profile.educationLevel.toUpperCase().trim();
-    const validLevels: EducationLevel[] = [
-      'SCHOOL_CLASS_1_8',
-      'SCHOOL_CLASS_9_10',
-      'SCHOOL_CLASS_11_12',
-      'DIPLOMA',
-      'UNDERGRADUATE',
-      'POSTGRADUATE',
-      'DOCTORAL',
-      'POST_DOCTORAL'
-    ];
-    if (validLevels.includes(normalizedLevel as EducationLevel)) {
-      educationLevel = normalizedLevel as EducationLevel;
+    if (EDUCATION_LEVEL_MAP[normalizedLevel]) {
+      educationLevel = EDUCATION_LEVEL_MAP[normalizedLevel];
     }
   }
 
@@ -152,8 +260,10 @@ export function mapToEngineProfile(
     }
   }
 
-  // Certificates mapping from real documents
-  const certificates = mapDocumentsToCertificates(documents, referenceDate);
+  // Certificates mapping merged from SQL documents table and profile extraAttributes.documents
+  const sqlCertificates = mapDocumentsToCertificates(documents, referenceDate);
+  const extraCertificates = mapExtraDocumentsToCertificates(extra.documents, referenceDate);
+  const certificates = mergeCertificates(sqlCertificates, extraCertificates);
 
   // Documents readiness evaluation
   const readiness = (extra.documentsReadiness ?? {}) as Record<string, unknown>;
@@ -199,8 +309,18 @@ export function mapToEngineProfile(
     },
     demographics: {
       domicileState: (profile.domicileState || '').toUpperCase(),
-      district: typeof extra.district === 'string' ? extra.district : undefined,
-      areaType: extra.areaType === 'RURAL' || extra.areaType === 'URBAN' ? (extra.areaType as 'RURAL' | 'URBAN') : undefined
+      district:
+        typeof extra.district === 'string'
+          ? extra.district
+          : typeof extra.currentDistrict === 'string'
+            ? extra.currentDistrict
+            : undefined,
+      areaType: (() => {
+        const rawArea = typeof extra.areaType === 'string' ? extra.areaType : extra.urbanRural;
+        if (typeof rawArea !== 'string') return undefined;
+        const normArea = rawArea.toUpperCase().trim();
+        return normArea === 'RURAL' || normArea === 'URBAN' ? (normArea as 'RURAL' | 'URBAN') : undefined;
+      })()
     },
     financial: {
       annualHouseholdIncome:

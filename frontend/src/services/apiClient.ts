@@ -29,13 +29,53 @@ export interface RequestOptions extends RequestInit {
   params?: Record<string, string | number | boolean | undefined | null>;
 }
 
+const DEFAULT_API_BASE_URL = 'http://localhost:3001/api/v1';
+
+/**
+ * Sanitizes a configured API base URL by unwrapping accidental Markdown link syntax
+ * (`[label](url)`), stripping surrounding quotes/brackets and trailing slashes, and
+ * validating with `new URL` so malformed env values never crash URL construction.
+ */
+export function normalizeBaseUrl(rawUrl?: string | null, fallback: string = DEFAULT_API_BASE_URL): string {
+  const cleanFallback = fallback.trim().replace(/\/+$/, '');
+  if (!rawUrl || typeof rawUrl !== 'string') {
+    return cleanFallback;
+  }
+
+  let candidate = rawUrl.trim();
+  if (!candidate) {
+    return cleanFallback;
+  }
+
+  // Unwrap Markdown links such as "[https://api.example.com](https://api.example.com)"
+  const markdownMatch = candidate.match(/^\[[^\]]*\]\(([^)]+)\)$/);
+  if (markdownMatch?.[1]) {
+    candidate = markdownMatch[1].trim();
+  }
+
+  // Strip accidental surrounding quotes or angle brackets
+  candidate = candidate.replace(/^['"<]+|['">]+$/g, '').trim().replace(/\/+$/, '');
+
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+      return candidate;
+    }
+  } catch {
+    // Fall through to safe default
+  }
+
+  return cleanFallback;
+}
+
 export class ApiClient {
   private baseUrl: string;
 
   constructor(baseUrl?: string) {
     // Priority: Explicit argument > import.meta.env > default backend port 3001
-    const envBaseUrl = typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_BASE_URL;
-    this.baseUrl = (baseUrl || envBaseUrl || 'http://localhost:3001/api/v1').replace(/\/+$/, '');
+    const envBaseUrl =
+      typeof import.meta !== 'undefined' ? import.meta.env?.VITE_API_BASE_URL : undefined;
+    this.baseUrl = normalizeBaseUrl(baseUrl || envBaseUrl || undefined, DEFAULT_API_BASE_URL);
   }
 
   public getBaseUrl(): string {
@@ -43,7 +83,7 @@ export class ApiClient {
   }
 
   public setBaseUrl(url: string): void {
-    this.baseUrl = url.replace(/\/+$/, '');
+    this.baseUrl = normalizeBaseUrl(url, DEFAULT_API_BASE_URL);
   }
 
   /**
@@ -68,7 +108,6 @@ export class ApiClient {
    * Core request dispatcher with automatic headers, demo identity injection, and typed error handling
    */
   public async request<T>(path: string, options: RequestOptions = {}): Promise<T> {
-    const url = this.buildUrl(path, options.params);
     const headers = new Headers(options.headers || {});
 
     // Ensure JSON accept & content-type headers by default unless already set
@@ -96,6 +135,7 @@ export class ApiClient {
     }
 
     try {
+      const url = this.buildUrl(path, options.params);
       const response = await fetch(url, {
         ...options,
         headers,

@@ -25,6 +25,7 @@ export type AvailabilityStatus =
 
 export interface PassportDocument {
   id: string;
+  backendId?: string;
   documentType: DocumentType;
   documentName: string;
   issuer: string;

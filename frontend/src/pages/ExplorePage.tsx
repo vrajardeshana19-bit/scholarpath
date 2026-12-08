@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useProfile } from '../contexts/ProfileContext';
 import { schemeService } from '../services/schemeService';
+import { workflowService } from '../services/workflowService';
 import { Scheme, SchemeType, ScopeType } from '../types/scheme';
 import { EligibilityState, MANDATORY_ELIGIBILITY_DISCLAIMER } from '../types/eligibility';
 import { PageHeader } from '../components/layout/PageHeader';
@@ -20,7 +21,8 @@ import {
   AlertCircle,
   RefreshCw,
   ChevronLeft,
-  ChevronRight
+  ChevronRight,
+  Bookmark
 } from 'lucide-react';
 
 export const ExplorePage: React.FC = () => {
@@ -37,6 +39,35 @@ export const ExplorePage: React.FC = () => {
   const [page, setPage] = useState<number>(1);
   const [totalPages, setTotalPages] = useState<number>(1);
   const [totalCount, setTotalCount] = useState<number>(0);
+  const [savedSlugs, setSavedSlugs] = useState<Set<string>>(new Set());
+  const [savingSlug, setSavingSlug] = useState<string | null>(null);
+
+  useEffect(() => {
+    workflowService.listSaved()
+      .then((res) => setSavedSlugs(new Set(res.saved.map((item) => item.schemeSlug))))
+      .catch(() => {
+        // Non-fatal
+      });
+  }, []);
+
+  const handleToggleSave = async (slug: string) => {
+    setSavingSlug(slug);
+    try {
+      if (savedSlugs.has(slug)) {
+        await workflowService.unsaveScheme(slug);
+        setSavedSlugs((prev) => {
+          const next = new Set(prev);
+          next.delete(slug);
+          return next;
+        });
+      } else {
+        await workflowService.saveScheme(slug);
+        setSavedSlugs((prev) => new Set(prev).add(slug));
+      }
+    } finally {
+      setSavingSlug(null);
+    }
+  };
 
   const loadSchemes = useCallback(async () => {
     setIsLoading(true);
@@ -256,6 +287,16 @@ export const ExplorePage: React.FC = () => {
                   </div>
 
                   <div className="flex items-center gap-2 shrink-0">
+                    <Button
+                      size="sm"
+                      variant={savedSlugs.has(scheme.slug) ? 'gold' : 'outline'}
+                      disabled={savingSlug === scheme.slug}
+                      onClick={() => void handleToggleSave(scheme.slug)}
+                      aria-pressed={savedSlugs.has(scheme.slug)}
+                      leftIcon={<Bookmark className={`w-3.5 h-3.5 ${savedSlugs.has(scheme.slug) ? 'fill-current' : ''}`} />}
+                    >
+                      {savedSlugs.has(scheme.slug) ? 'Saved' : 'Save'}
+                    </Button>
                     <Link to={`/schemes/${scheme.slug}`}>
                       <Button size="sm" variant={status === 'ELIGIBLE' ? 'primary' : 'outline'} rightIcon={<ArrowRight className="w-3.5 h-3.5" />}>
                         View Scheme Receipt

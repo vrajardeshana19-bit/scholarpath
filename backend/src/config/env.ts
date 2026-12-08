@@ -46,7 +46,8 @@ const envSchema = z
       .string()
       .default('100')
       .transform((val) => parseInt(val, 10)),
-    GEMINI_API_KEY: z.string().optional()
+    GEMINI_API_KEY: z.string().optional(),
+    GEMINI_MODEL: z.string().optional()
   })
   .superRefine((data, ctx) => {
     // In production mode, Firebase credentials are required

@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { useProfile } from '../contexts/ProfileContext';
 import { schemeService } from '../services/schemeService';
+import { workflowService } from '../services/workflowService';
 import { eligibilityService, BackendSchemeExplanation } from '../services/eligibilityService';
 import { Scheme } from '../types/scheme';
 import { MANDATORY_ELIGIBILITY_DISCLAIMER } from '../types/eligibility';
@@ -18,7 +19,8 @@ import {
   Calendar,
   AlertCircle,
   Sparkles,
-  Loader2
+  Loader2,
+  Bookmark
 } from 'lucide-react';
 
 export const SchemeDetailPage: React.FC = () => {
@@ -31,6 +33,8 @@ export const SchemeDetailPage: React.FC = () => {
   const [isLoadingScheme, setIsLoadingScheme] = useState<boolean>(true);
   const [isLoadingExplanation, setIsLoadingExplanation] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
+  const [isSaved, setIsSaved] = useState<boolean>(false);
+  const [isTogglingSave, setIsTogglingSave] = useState<boolean>(false);
 
   // 1. Load Scheme Metadata
   const loadScheme = useCallback(async () => {
@@ -80,6 +84,31 @@ export const SchemeDetailPage: React.FC = () => {
   }, [loadScheme]);
 
   useEffect(() => {
+    if (!slug) return;
+    workflowService.listSaved()
+      .then((res) => setIsSaved(res.saved.some((item) => item.schemeSlug === slug)))
+      .catch(() => {
+        // Non-fatal
+      });
+  }, [slug]);
+
+  const handleToggleSave = async () => {
+    if (!slug) return;
+    setIsTogglingSave(true);
+    try {
+      if (isSaved) {
+        await workflowService.unsaveScheme(slug);
+        setIsSaved(false);
+      } else {
+        await workflowService.saveScheme(slug);
+        setIsSaved(true);
+      }
+    } finally {
+      setIsTogglingSave(false);
+    }
+  };
+
+  useEffect(() => {
     if (scheme) {
       loadExplanation(selectedLanguage);
     }
@@ -124,7 +153,17 @@ export const SchemeDetailPage: React.FC = () => {
         backHref="/explore"
         backLabel="Scheme Directory"
         action={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              size="sm"
+              variant={isSaved ? 'gold' : 'outline'}
+              disabled={isTogglingSave}
+              onClick={() => void handleToggleSave()}
+              aria-pressed={isSaved}
+              leftIcon={<Bookmark className={`w-3.5 h-3.5 ${isSaved ? 'fill-current' : ''}`} />}
+            >
+              {isSaved ? 'Saved' : 'Save'}
+            </Button>
             <Link to="/compare">
               <Button size="sm" variant="outline">
                 Compare

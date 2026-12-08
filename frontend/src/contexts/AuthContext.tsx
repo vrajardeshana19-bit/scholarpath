@@ -9,7 +9,7 @@ interface AuthContextType {
   login: (email: string, pass: string) => Promise<void>;
   register: (name: string, email: string, pass: string) => Promise<void>;
   logout: () => Promise<void>;
-  loginAsDemoUser: () => void;
+  loginAsDemoUser: () => Promise<void>;
   markProfileCompleted: (completed?: boolean) => void;
 }
 
@@ -62,9 +62,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const loginAsDemoUser = () => {
-    const demo = authService.getDemoUser();
-    setUser(demo);
+  const loginAsDemoUser = async () => {
+    setIsLoading(true);
+    try {
+      const demo = await authService.loginAsDemoUser();
+      setUser(demo);
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   const markProfileCompleted = (completed = true) => {

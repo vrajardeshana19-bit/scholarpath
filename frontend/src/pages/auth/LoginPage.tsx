@@ -39,8 +39,8 @@ export const LoginPage: React.FC = () => {
     }
   };
 
-  const handleDemoSignIn = () => {
-    loginAsDemoUser();
+  const handleDemoSignIn = async () => {
+    await loginAsDemoUser();
     navigate('/home');
   };
 

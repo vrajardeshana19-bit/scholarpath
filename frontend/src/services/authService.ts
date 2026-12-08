@@ -1,8 +1,36 @@
 import { User } from '../types/user';
+import { normalizeBaseUrl } from './apiClient';
 
 const AUTH_STORAGE_KEY = 'scholarpath_user';
 
 export class AuthService {
+  private getApiBaseUrl(): string {
+    const envBaseUrl = typeof import.meta !== 'undefined' ? import.meta.env?.VITE_API_BASE_URL : undefined;
+    return normalizeBaseUrl(envBaseUrl, 'http://localhost:3001/api/v1');
+  }
+
+  private async syncBackendSession(user: User): Promise<void> {
+    const baseUrl = this.getApiBaseUrl();
+    try {
+      const res = await fetch(`${baseUrl}/auth/session`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Demo-User-Id': user.id,
+        },
+        body: JSON.stringify({ email: user.email }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as { user?: { id?: string; uid?: string } };
+        const backendId = data.user?.uid ?? data.user?.id;
+        if (backendId) {
+          user.id = backendId;
+        }
+      }
+    } catch {
+      // Fall back to local session if backend is unreachable
+    }
+  }
   /**
    * Retrieve currently authenticated user from localStorage
    */
@@ -35,29 +63,7 @@ export class AuthService {
       createdAt: new Date().toISOString(),
     };
 
-    const baseUrl = (
-      (typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_BASE_URL) ||
-      'http://localhost:3001/api/v1'
-    ).replace(/\/+$/, '');
-
-    try {
-      const res = await fetch(`${baseUrl}/auth/session`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Demo-User-Id': user.id,
-        },
-        body: JSON.stringify({ email: user.email }),
-      });
-      if (res.ok) {
-        const data = (await res.json()) as { user?: { uid?: string } };
-        if (data.user?.uid) {
-          user.id = data.user.uid;
-        }
-      }
-    } catch {
-      // Fall back to local session if backend is unreachable
-    }
+    await this.syncBackendSession(user);
 
     localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(user));
     return user;
@@ -84,29 +90,7 @@ export class AuthService {
       createdAt: new Date().toISOString(),
     };
 
-    const baseUrl = (
-      (typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_BASE_URL) ||
-      'http://localhost:3001/api/v1'
-    ).replace(/\/+$/, '');
-
-    try {
-      const res = await fetch(`${baseUrl}/auth/session`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Demo-User-Id': newUser.id,
-        },
-        body: JSON.stringify({ email: newUser.email }),
-      });
-      if (res.ok) {
-        const data = (await res.json()) as { user?: { uid?: string } };
-        if (data.user?.uid) {
-          newUser.id = data.user.uid;
-        }
-      }
-    } catch {
-      // Fall back to local session if backend is unreachable
-    }
+    await this.syncBackendSession(newUser);
 
     localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(newUser));
     return newUser;
@@ -146,6 +130,16 @@ export class AuthService {
       profileCompleted: true,
       createdAt: '2026-10-01T00:00:00.000Z',
     };
+    localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(demoUser));
+    return demoUser;
+  }
+
+  /**
+   * Sign in as the default demo student and initialize the backend session.
+   */
+  public async loginAsDemoUser(): Promise<User> {
+    const demoUser = this.getDemoUser();
+    await this.syncBackendSession(demoUser);
     localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(demoUser));
     return demoUser;
   }

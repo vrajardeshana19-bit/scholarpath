@@ -84,7 +84,7 @@ export const PassportPage: React.FC = () => {
     setIsModalOpen(true);
   };
 
-  const handleSaveDocument = (e: React.FormEvent) => {
+  const handleSaveDocument = async (e: React.FormEvent) => {
     e.preventDefault();
 
     const verificationStatus: VerificationStatus =
@@ -93,8 +93,10 @@ export const PassportPage: React.FC = () => {
       availability === 'EXPIRED' ? 'EXPIRED' :
       'MISSING';
 
+    const existingDoc = editingDocId ? documents.find((d) => d.id === editingDocId) : undefined;
     const docToSave: PassportDocument = {
       id: editingDocId || `doc-${docType.toLowerCase()}-${Date.now()}`,
+      backendId: existingDoc?.backendId,
       documentType: docType,
       documentName: docName.trim() || docType.replace(/_/g, ' '),
       issuer: issuer.trim() || 'Authorized Issuing Department',
@@ -107,24 +109,31 @@ export const PassportPage: React.FC = () => {
       academicYear: profile.academicYear || '2026-27',
     };
 
+    const backendId = await documentService.syncDocumentToBackend(docToSave);
+    if (backendId) {
+      docToSave.backendId = backendId;
+    }
+
     const updatedProfile = documentService.addOrUpdateDocument(profile, docToSave, profile.userId);
-    updateProfile(updatedProfile);
-    recalculateEligibility();
+    await updateProfile(updatedProfile);
+    await recalculateEligibility();
 
     setIsModalOpen(false);
     showToast(editingDocId ? 'Document metadata updated successfully!' : 'New certificate record registered in Passport!');
   };
 
-  const handleDeleteDocument = (id: string, name: string) => {
+  const handleDeleteDocument = async (id: string, name: string) => {
     if (window.confirm(`Are you sure you want to remove metadata for "${name}"?`)) {
+      const targetDoc = documents.find((d) => d.id === id);
+      await documentService.deleteDocumentFromBackend(targetDoc?.backendId || id);
       const updatedProfile = documentService.removeDocument(profile, id, profile.userId);
-      updateProfile(updatedProfile);
-      recalculateEligibility();
+      await updateProfile(updatedProfile);
+      await recalculateEligibility();
       showToast('Document metadata record deleted.');
     }
   };
 
-  const handleQuickStatusChange = (doc: PassportDocument, newStatus: AvailabilityStatus) => {
+  const handleQuickStatusChange = async (doc: PassportDocument, newStatus: AvailabilityStatus) => {
     const verifStatus: VerificationStatus =
       newStatus === 'AVAILABLE' ? 'VERIFIED' :
       newStatus === 'NEEDS_VERIFICATION' ? 'NEEDS_VERIFICATION' :
@@ -137,9 +146,17 @@ export const PassportPage: React.FC = () => {
       verificationStatus: verifStatus,
     };
 
+    if (newStatus === 'EXPIRED' || newStatus === 'MISSING') {
+      await documentService.deleteDocumentFromBackend(doc.backendId || doc.id);
+      updatedDoc.backendId = undefined;
+    } else if (!updatedDoc.backendId) {
+      const backendId = await documentService.syncDocumentToBackend(updatedDoc);
+      if (backendId) updatedDoc.backendId = backendId;
+    }
+
     const updatedProfile = documentService.addOrUpdateDocument(profile, updatedDoc, profile.userId);
-    updateProfile(updatedProfile);
-    recalculateEligibility();
+    await updateProfile(updatedProfile);
+    await recalculateEligibility();
     showToast(`Updated status for ${doc.documentName}`);
   };
 
@@ -308,7 +325,7 @@ export const PassportPage: React.FC = () => {
                     <div className="flex items-center gap-1">
                       <button
                         type="button"
-                        onClick={() => handleQuickStatusChange(doc, 'AVAILABLE')}
+                        onClick={() => void handleQuickStatusChange(doc, 'AVAILABLE')}
                         className={`px-2 py-1 text-[10px] font-bold rounded border transition-colors ${
                           currentAvail === 'AVAILABLE'
                             ? 'bg-green text-paper border-green'
@@ -320,7 +337,7 @@ export const PassportPage: React.FC = () => {
                       </button>
                       <button
                         type="button"
-                        onClick={() => handleQuickStatusChange(doc, 'NEEDS_VERIFICATION')}
+                        onClick={() => void handleQuickStatusChange(doc, 'NEEDS_VERIFICATION')}
                         className={`px-2 py-1 text-[10px] font-bold rounded border transition-colors ${
                           currentAvail === 'NEEDS_VERIFICATION'
                             ? 'bg-gold-surface text-ink border-gold'
@@ -332,7 +349,7 @@ export const PassportPage: React.FC = () => {
                       </button>
                       <button
                         type="button"
-                        onClick={() => handleQuickStatusChange(doc, 'EXPIRED')}
+                        onClick={() => void handleQuickStatusChange(doc, 'EXPIRED')}
                         className={`px-2 py-1 text-[10px] font-bold rounded border transition-colors ${
                           currentAvail === 'EXPIRED'
                             ? 'bg-red-50 text-red-700 border-red-300'
@@ -357,7 +374,7 @@ export const PassportPage: React.FC = () => {
                       </button>
                       <button
                         type="button"
-                        onClick={() => handleDeleteDocument(doc.id, doc.documentName)}
+                        onClick={() => void handleDeleteDocument(doc.id, doc.documentName)}
                         className="p-1.5 text-muted hover:text-red-600 rounded hover:bg-red-50 transition-colors"
                         title="Delete record"
                         aria-label={`Delete ${doc.documentName}`}

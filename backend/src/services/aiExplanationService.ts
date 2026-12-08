@@ -151,7 +151,8 @@ export async function explainSingleMatch(
 
   const aiResult = await explainMatchWithAI(studentProfile, match, {
     language,
-    apiKey
+    apiKey,
+    model: env.GEMINI_MODEL
   });
 
   let explanationText = aiResult.text;
@@ -162,7 +163,7 @@ export async function explainSingleMatch(
   if (!isFallback) {
     const consistency = checkEngineConsistency(explanationText, match.state);
     if (!consistency.isConsistent) {
-      explanationText = getDeterministicFallback(match);
+      explanationText = getDeterministicFallback(match, language);
       isFallback = true;
       reason = consistency.reason;
     }

@@ -5,6 +5,7 @@ import { SchemeMatch, StudentProfile } from '@scholarpath/engine';
 
 export interface ExplainMatchOptions {
   apiKey?: string;
+  model?: string;
   language?: 'en' | 'kn' | 'hi';
   timeoutMs?: number;
 }
@@ -25,10 +26,11 @@ export async function explainMatchWithAI(
   const timeoutMs = options.timeoutMs || 8000;
   const language = options.language || 'en';
   const apiKey = options.apiKey || process.env.GEMINI_API_KEY;
+  const model = (options.model || process.env.GEMINI_MODEL || 'gemini-2.5-flash').trim();
 
   if (!apiKey) {
     return {
-      text: getDeterministicFallback(match),
+      text: getDeterministicFallback(match, language),
       isFallback: true,
       reason: 'GEMINI_API_KEY not configured; safely using deterministic fallback.',
       language,
@@ -44,7 +46,7 @@ export async function explainMatchWithAI(
 
   try {
     const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${apiKey}`,
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${apiKey}`,
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -66,7 +68,7 @@ export async function explainMatchWithAI(
 
     if (!response.ok) {
       return {
-        text: getDeterministicFallback(match),
+        text: getDeterministicFallback(match, language),
         isFallback: true,
         reason: `Gemini API HTTP Error ${response.status}`,
         language,
@@ -87,7 +89,7 @@ export async function explainMatchWithAI(
 
     if (!generatedText) {
       return {
-        text: getDeterministicFallback(match),
+        text: getDeterministicFallback(match, language),
         isFallback: true,
         reason: 'Empty output from Gemini API.',
         language,
@@ -99,7 +101,7 @@ export async function explainMatchWithAI(
     const guardCheck = checkAnswerGuard(generatedText, userContextJson);
     if (!guardCheck.isValid) {
       return {
-        text: getDeterministicFallback(match),
+        text: getDeterministicFallback(match, language),
         isFallback: true,
         reason: `Answer Guard Rejection: ${guardCheck.reason}`,
         language,
@@ -118,7 +120,7 @@ export async function explainMatchWithAI(
     const isAbort = err instanceof Error && err.name === 'AbortError';
     const msg = err instanceof Error ? err.message : String(err);
     return {
-      text: getDeterministicFallback(match),
+      text: getDeterministicFallback(match, language),
       isFallback: true,
       reason: isAbort ? 'AI request timed out after 8 seconds.' : msg,
       language,

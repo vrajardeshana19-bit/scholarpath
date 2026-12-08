@@ -167,6 +167,10 @@ export const workflowService = {
     }
   },
 
+  async listSaved(): Promise<{ saved: SavedSchemeItem[]; isDemoFallback: boolean }> {
+    return this.getSaved();
+  },
+
   async saveScheme(slug: string, note?: string | null, status: SavedStatus = 'Interested'): Promise<SavedSchemeItem> {
     try {
       const res = await apiClient.post<{ saved: SavedSchemeItem }>('/saved', { slug, note, status });
@@ -197,6 +201,10 @@ export const workflowService = {
       const list = readLocal<SavedSchemeItem[]>(SAVED_STORAGE_KEY, []).filter((i) => i.schemeSlug !== slug);
       writeLocal(SAVED_STORAGE_KEY, list);
     }
+  },
+
+  async unsaveScheme(slug: string): Promise<void> {
+    return this.removeSaved(slug);
   },
 
   async getApplications(): Promise<{ applications: ApplicationItem[]; isDemoFallback: boolean }> {

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { ApiClient, ApiError } from './apiClient';
+import { ApiClient, ApiError, normalizeBaseUrl } from './apiClient';
 import { authService } from './authService';
 
 // In-memory localStorage mock for node environment
@@ -29,10 +29,21 @@ describe('ApiClient', () => {
     vi.restoreAllMocks();
   });
 
-  it('initializes with expected baseUrl', () => {
+  it('initializes with expected baseUrl and sanitizes malformed Markdown URLs', () => {
     expect(client.getBaseUrl()).toBe('http://localhost:3001/api/v1');
     client.setBaseUrl('http://api.example.com/api/v1/');
     expect(client.getBaseUrl()).toBe('http://api.example.com/api/v1');
+
+    expect(
+      normalizeBaseUrl('[https://scholarpath-73fe.onrender.com/api/v1](https://scholarpath-73fe.onrender.com/api/v1)')
+    ).toBe('https://scholarpath-73fe.onrender.com/api/v1');
+
+    const markdownClient = new ApiClient(
+      '[https://scholarpath-73fe.onrender.com/api/v1/](https://scholarpath-73fe.onrender.com/api/v1/)'
+    );
+    expect(markdownClient.getBaseUrl()).toBe('https://scholarpath-73fe.onrender.com/api/v1');
+
+    expect(normalizeBaseUrl('not-a-valid-url')).toBe('http://localhost:3001/api/v1');
   });
 
   it('injects fallback X-Demo-User-Id header when no authenticated user is logged in', async () => {

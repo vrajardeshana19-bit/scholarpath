@@ -1,5 +1,5 @@
 import { StudentProfile } from '../types/profile';
-import { PassportDocument, AvailabilityStatus, VerificationStatus } from '../types/passport';
+import { PassportDocument, DocumentType, AvailabilityStatus, VerificationStatus } from '../types/passport';
 import { DEFAULT_DEMO_PROFILE } from '../fixtures/defaultDemoProfile';
 import { apiClient } from './apiClient';
 import { toBackendProfile, toFrontendProfile, BackendProfileRecord } from './profileAdapter';
@@ -354,6 +354,66 @@ export class ProfileService {
 }
 
 export class DocumentService {
+  private toBackendDocumentType(documentType: DocumentType): string {
+    if (documentType.startsWith('MARKS_CARD_')) {
+      return 'MARKSHEET';
+    }
+    return documentType;
+  }
+
+  private normalizeIsoDate(raw?: string): string {
+    if (raw && /^\d{4}-\d{2}-\d{2}$/.test(raw.trim())) {
+      return raw.trim();
+    }
+    return new Date().toISOString().slice(0, 10);
+  }
+
+  /**
+   * Persist document metadata to backend POST /api/v1/documents and return the backend record ID.
+   * Non-fatal if offline or in local demo mode.
+   */
+  public async syncDocumentToBackend(doc: PassportDocument): Promise<string | null> {
+    if (doc.availabilityStatus === 'MISSING' || doc.verificationStatus === 'MISSING') {
+      return null;
+    }
+
+    const validUntil =
+      doc.expiryDate && /^\d{4}-\d{2}-\d{2}$/.test(doc.expiryDate.trim())
+        ? doc.expiryDate.trim()
+        : null;
+
+    const noteParts = [
+      doc.referenceNumber ? `Ref: ${doc.referenceNumber}` : null,
+      doc.notes ? doc.notes : null,
+    ].filter(Boolean);
+
+    try {
+      const response = await apiClient.post<{ document?: { id?: string } }>('/documents', {
+        type: this.toBackendDocumentType(doc.documentType),
+        issuer: doc.issuer || 'Authorized Issuing Department',
+        issuedOn: this.normalizeIsoDate(doc.issueDate),
+        validUntil,
+        notes: noteParts.length > 0 ? noteParts.join(' | ') : undefined,
+      });
+      return response?.document?.id ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Delete document metadata from backend DELETE /api/v1/documents/:id.
+   * Non-fatal if offline or the record only existed in local profile metadata.
+   */
+  public async deleteDocumentFromBackend(idOrBackendId?: string): Promise<void> {
+    if (!idOrBackendId) return;
+    try {
+      await apiClient.delete(`/documents/${encodeURIComponent(idOrBackendId)}`);
+    } catch {
+      // Non-fatal: local profile removal still proceeds
+    }
+  }
+
   /**
    * Add or update a certificate metadata record in student profile
    */

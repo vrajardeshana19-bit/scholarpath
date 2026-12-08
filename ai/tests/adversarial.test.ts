@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { checkAnswerGuard } from '../src/answerGuard.js';
 import { getDeterministicFallback } from '../src/fallback.js';
 import { SchemeMatch } from '@scholarpath/engine';
@@ -82,12 +82,62 @@ describe('AI Layer Adversarial & Safety Unit Tests', () => {
     expect(fallbackText).toContain('Valid Income Certificate Available');
   });
 
-  it('7. explainMatchWithAI falls back safely when no API key is provided and flags machine translation', async () => {
+  it('7. explainMatchWithAI falls back safely when no API key is provided and returns localized text', async () => {
     const { explainMatchWithAI } = await import('../src/geminiClient.js');
-    const res = await explainMatchWithAI({}, mockMatch, { apiKey: '', language: 'kn' });
-    expect(res.isFallback).toBe(true);
-    expect(res.language).toBe('kn');
-    expect(res.machine).toBe(true);
-    expect(res.text).toContain('Central Sector Scheme of Scholarships');
+    const resKn = await explainMatchWithAI({}, mockMatch, { apiKey: '', language: 'kn' });
+    expect(resKn.isFallback).toBe(true);
+    expect(resKn.language).toBe('kn');
+    expect(resKn.machine).toBe(true);
+    expect(resKn.text).toContain('Central Sector Scheme of Scholarships');
+    expect(resKn.text).toContain('ಯೋಜನೆಯ');
+
+    const resHi = await explainMatchWithAI({}, mockMatch, { apiKey: '', language: 'hi' });
+    expect(resHi.isFallback).toBe(true);
+    expect(resHi.language).toBe('hi');
+    expect(resHi.text).toContain('Central Sector Scheme of Scholarships');
+    expect(resHi.text).toContain('शर्तों को पूरा');
+  });
+
+  it('8. explainMatchWithAI targets gemini-2.5-flash by default and honors GEMINI_MODEL override', async () => {
+    const { explainMatchWithAI } = await import('../src/geminiClient.js');
+    const originalFetch = global.fetch;
+    const capturedUrls: string[] = [];
+
+    global.fetch = vi.fn().mockImplementation((url: string | URL | Request) => {
+      capturedUrls.push(String(url));
+      return Promise.resolve({
+        ok: true,
+        json: () =>
+          Promise.resolve({
+            candidates: [
+              {
+                content: {
+                  parts: [
+                    {
+                      text: 'Central Sector Scheme of Scholarships matches your profile with Rs 12000 benefit before 2026-10-31 at https://scholarships.gov.in',
+                    },
+                  ],
+                },
+              },
+            ],
+          }),
+      } as Response);
+    });
+
+    try {
+      const resDefault = await explainMatchWithAI({}, mockMatch, { apiKey: 'dummy-key', language: 'en' });
+      expect(resDefault.isFallback).toBe(false);
+      expect(capturedUrls[0]).toContain('/models/gemini-2.5-flash:generateContent');
+
+      await explainMatchWithAI({}, mockMatch, {
+        apiKey: 'dummy-key',
+        model: 'gemini-2.5-pro',
+        language: 'en',
+      });
+      expect(capturedUrls[1]).toContain('/models/gemini-2.5-pro:generateContent');
+    } finally {
+      global.fetch = originalFetch;
+      vi.restoreAllMocks();
+    }
   });
 });
