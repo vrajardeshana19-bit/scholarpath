@@ -74,6 +74,21 @@ describe('ProfileService', () => {
     expect(cached.fullName).toBe('Vikram Singh');
   });
 
+  it('auto-persists initial profile via PUT /profile when GET /profile returns an unpersisted stub', async () => {
+    vi.spyOn(apiClient, 'get').mockResolvedValue({ profile: { userId: 'brand-new-user' } });
+    const putSpy = vi.spyOn(apiClient, 'put').mockResolvedValue({
+      profile: {
+        id: 'prof-new-001',
+        userId: 'brand-new-user',
+        fullName: 'ScholarPath Student',
+      },
+    });
+
+    const result = await profileService.getProfileFromBackend('brand-new-user');
+    expect(putSpy).toHaveBeenCalledWith('/profile', expect.any(Object));
+    expect(result.userId).toBe('brand-new-user');
+  });
+
   it('persists profile to backend PUT /profile', async () => {
     const mockBackendRecord: BackendProfileRecord = {
       id: 'prof-001',

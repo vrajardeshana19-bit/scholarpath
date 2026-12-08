@@ -67,10 +67,31 @@ export async function explainMatchWithAI(
     clearTimeout(timeoutId);
 
     if (!response.ok) {
+      let detail = '';
+      try {
+        if (typeof response.text === 'function') {
+          const rawBody = await response.text();
+          if (rawBody) {
+            try {
+              const parsed = JSON.parse(rawBody) as { error?: { message?: string } };
+              detail = parsed?.error?.message || rawBody;
+            } catch {
+              detail = rawBody;
+            }
+          }
+        }
+      } catch {
+        // Ignore body-read failure on error response
+      }
+      const trimmedDetail = detail.replace(/\s+/g, ' ').trim().slice(0, 300);
+      const reason = trimmedDetail
+        ? `Gemini API HTTP Error ${response.status}: ${trimmedDetail}`
+        : `Gemini API HTTP Error ${response.status}`;
+      console.warn(`[AI] ${reason} (model=${model})`);
       return {
         text: getDeterministicFallback(match, language),
         isFallback: true,
-        reason: `Gemini API HTTP Error ${response.status}`,
+        reason,
         language,
         machine: language !== 'en',
       };

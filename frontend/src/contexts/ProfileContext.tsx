@@ -181,13 +181,15 @@ export const ProfileProvider: React.FC<{ children: React.ReactNode }> = ({ child
         evaluateLocally(activeProfile);
       }
 
-      // 2. Remote backend hydration
+      // 2. Remote backend hydration (auto-initializes new users in DB before evaluate)
+      let backendReachable = false;
       try {
         const backendProfile = await profileService.getProfileFromBackend(user?.id);
         if (isMounted && backendProfile) {
           activeProfile = backendProfile;
           setProfile(backendProfile);
           setIsDemoMode(false);
+          backendReachable = true;
         }
       } catch (err: unknown) {
         if (isMounted) {
@@ -201,7 +203,11 @@ export const ProfileProvider: React.FC<{ children: React.ReactNode }> = ({ child
       }
 
       if (isMounted) {
-        await computeMatches(activeProfile);
+        if (backendReachable) {
+          await computeMatches(activeProfile);
+        } else {
+          evaluateLocally(activeProfile);
+        }
         setIsLoading(false);
       }
     }

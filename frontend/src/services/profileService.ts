@@ -223,19 +223,22 @@ export class ProfileService {
    */
   public async getProfileFromBackend(userId?: string): Promise<StudentProfile> {
     const cached = this.getProfile(userId);
-    try {
-      const response = await apiClient.get<{ profile: BackendProfileRecord }>('/profile');
-      if (response && response.profile) {
-        // Map backend record to frontend model, merging with cached details for any non-persisted UI fields
-        const mapped = toFrontendProfile(response.profile, cached);
-        this.saveProfile(mapped, userId);
-        return mapped;
-      }
-      return cached;
-    } catch (err) {
-      // Propagate error to caller for clear UI error states, but retain local cache
-      throw err;
+    const response = await apiClient.get<{ profile: BackendProfileRecord }>('/profile');
+    const backendProfile = response?.profile;
+    const isPersisted = Boolean(
+      backendProfile && (backendProfile.id || backendProfile.createdAt || backendProfile.updatedAt)
+    );
+
+    if (isPersisted && backendProfile) {
+      // Map backend record to frontend model, merging with cached details for any non-persisted UI fields
+      const mapped = toFrontendProfile(backendProfile, cached);
+      this.saveProfile(mapped, userId);
+      return mapped;
     }
+
+    // New user has no persisted profile row in PostgreSQL yet: initialize it via PUT /profile
+    // so subsequent POST /eligibility/evaluate calls succeed without a 404.
+    return this.saveProfileToBackend(cached, userId);
   }
 
   /**

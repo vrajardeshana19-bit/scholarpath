@@ -140,4 +140,35 @@ describe('AI Layer Adversarial & Safety Unit Tests', () => {
       vi.restoreAllMocks();
     }
   });
+
+  it('9. explainMatchWithAI surfaces Gemini API error body details in fallback reason', async () => {
+    const { explainMatchWithAI } = await import('../src/geminiClient.js');
+    const originalFetch = global.fetch;
+
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 404,
+      text: () =>
+        Promise.resolve(
+          JSON.stringify({
+            error: {
+              code: 404,
+              message: 'models/gemini-2.5-flash is not found for API version v1beta',
+              status: 'NOT_FOUND',
+            },
+          })
+        ),
+    } as unknown as Response);
+
+    try {
+      const res = await explainMatchWithAI({}, mockMatch, { apiKey: 'dummy-key', language: 'en' });
+      expect(res.isFallback).toBe(true);
+      expect(res.reason).toBe(
+        'Gemini API HTTP Error 404: models/gemini-2.5-flash is not found for API version v1beta'
+      );
+    } finally {
+      global.fetch = originalFetch;
+      vi.restoreAllMocks();
+    }
+  });
 });
