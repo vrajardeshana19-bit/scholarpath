@@ -1,7 +1,15 @@
 import { describe, it, expect } from 'vitest';
-import { calculateDeadlineTimeline, getOwnedCertKeysFromPassport } from './smartPlanner';
+import {
+  calculateDeadlineTimeline,
+  getOwnedCertKeysFromPassport,
+  filterPlannerSchemes,
+  getRecommendationCandidateSlugs,
+  getVerifiedPortalBadge,
+  getPlannerMatchBadge
+} from './smartPlanner';
 import { VERIFIED_SCHEMES } from '../fixtures/verifiedSchemes';
 import { PassportDocument } from '../types/passport';
+import { MatchResult } from '../types/eligibility';
 
 describe('smartPlanner', () => {
   it('computes On Track deadline timeline and total benefit from missing certificates and buffer days', () => {
@@ -88,5 +96,35 @@ describe('smartPlanner', () => {
     const owned = getOwnedCertKeysFromPassport(docs);
     expect(owned.has('INCOME_CERTIFICATE')).toBe(true);
     expect(owned.has('CASTE_CERTIFICATE')).toBe(false);
+  });
+
+  it('filters verified schemes by search query and category pill without dropping past-cycle schemes', () => {
+    const matches: MatchResult[] = [
+      {
+        schemeId: 'nsp-central-sector-ug',
+        status: 'ELIGIBLE',
+        ruleTrace: { schemeId: 'nsp-central-sector-ug', schemeName: 'NSP', clauses: [], overallReason: '', evaluatedAt: '' },
+        preflightChecks: [],
+      },
+      {
+        schemeId: 'karnataka-ssp-post-matric',
+        status: 'NEARLY_ELIGIBLE',
+        ruleTrace: { schemeId: 'karnataka-ssp-post-matric', schemeName: 'SSP', clauses: [], overallReason: '', evaluatedAt: '' },
+        preflightChecks: [],
+      },
+    ];
+
+    expect(filterPlannerSchemes(VERIFIED_SCHEMES, matches, '', 'ALL').length).toBe(VERIFIED_SCHEMES.length);
+    expect(filterPlannerSchemes(VERIFIED_SCHEMES, matches, '', 'ELIGIBLE_FOR_ME').length).toBe(2);
+    expect(filterPlannerSchemes(VERIFIED_SCHEMES, matches, 'Pragati', 'AICTE_TECH').length).toBe(1);
+    expect(filterPlannerSchemes(VERIFIED_SCHEMES, matches, '', 'KARNATAKA_SSP').length).toBeGreaterThanOrEqual(2);
+
+    expect(getVerifiedPortalBadge(VERIFIED_SCHEMES[1])).toBe('Verified · Karnataka SSP');
+    expect(getPlannerMatchBadge(VERIFIED_SCHEMES[0], matches).label).toBe('Eligible Match');
+    expect(getPlannerMatchBadge(VERIFIED_SCHEMES[1], matches).label).toBe('Near Match — Missing Doc');
+    expect(getRecommendationCandidateSlugs(VERIFIED_SCHEMES, matches)).toEqual([
+      'karnataka-ssp-post-matric',
+      'nsp-central-sector-ug',
+    ]);
   });
 });

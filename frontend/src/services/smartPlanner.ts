@@ -1,5 +1,6 @@
 import { Scheme } from '../types/scheme';
 import { PassportDocument } from '../types/passport';
+import { MatchResult } from '../types/eligibility';
 
 export interface PlannerCertificateDef {
   key: string;
@@ -26,6 +27,13 @@ export type PlannerUrgencyStatus =
   | 'Start This Week'
   | 'Urgent'
   | 'Deadline Passed';
+
+export type PlannerFilterKey =
+  | 'ALL'
+  | 'ELIGIBLE_FOR_ME'
+  | 'CENTRAL_NSP'
+  | 'KARNATAKA_SSP'
+  | 'AICTE_TECH';
 
 export interface TimelineMilestone {
   date: string;
@@ -79,11 +87,117 @@ function addDaysIso(isoDate: string, deltaDays: number): string {
   return new Date(ms + deltaDays * 86_400_000).toISOString().slice(0, 10);
 }
 
-function diffDaysIso(targetIso: string, baseIso: string): number | null {
+export function diffDaysIso(targetIso: string, baseIso: string): number | null {
   const targetMs = Date.parse(`${targetIso}T00:00:00Z`);
   const baseMs = Date.parse(`${baseIso}T00:00:00Z`);
   if (Number.isNaN(targetMs) || Number.isNaN(baseMs)) return null;
   return Math.round((targetMs - baseMs) / 86_400_000);
+}
+
+/**
+ * Derives a clean portal label such as "Verified · NSP" or "Verified · Karnataka SSP".
+ */
+export function getVerifiedPortalBadge(scheme: Scheme): string {
+  const combined = `${scheme.officialSource} ${scheme.provider} ${scheme.name} ${scheme.slug}`.toLowerCase();
+  if (combined.includes('ssp') || scheme.targetState?.toLowerCase() === 'karnataka' || combined.includes('vidyasiri') || combined.includes('epass') || combined.includes('pratibha')) {
+    return 'Verified · Karnataka SSP';
+  }
+  if (combined.includes('aicte') || combined.includes('pragati') || combined.includes('saksham')) {
+    return 'Verified · AICTE';
+  }
+  if (combined.includes('ugc') || combined.includes('ishan')) {
+    return 'Verified · UGC';
+  }
+  return 'Verified · NSP';
+}
+
+/**
+ * Derives the display match badge label and tone for a scholarship against user matches.
+ */
+export function getPlannerMatchBadge(
+  scheme: Scheme,
+  matches: MatchResult[]
+): { label: string; tone: 'eligible' | 'nearly' | 'open' } {
+  const match = matches.find((m) => m.schemeId === scheme.slug || m.schemeId === scheme.id);
+  if (match?.status === 'ELIGIBLE') {
+    return { label: 'Eligible Match', tone: 'eligible' };
+  }
+  if (match?.status === 'NEARLY_ELIGIBLE') {
+    return { label: 'Near Match — Missing Doc', tone: 'nearly' };
+  }
+  return { label: 'Open Portal Scheme', tone: 'open' };
+}
+
+/**
+ * Filters verified schemes by search query and category filter pill.
+ */
+export function filterPlannerSchemes(
+  schemes: Scheme[],
+  matches: MatchResult[],
+  query: string,
+  filter: PlannerFilterKey
+): Scheme[] {
+  const q = query.trim().toLowerCase();
+
+  return schemes.filter((scheme) => {
+    if (filter === 'ELIGIBLE_FOR_ME') {
+      const m = matches.find((item) => item.schemeId === scheme.slug || item.schemeId === scheme.id);
+      if (m?.status !== 'ELIGIBLE' && m?.status !== 'NEARLY_ELIGIBLE') {
+        return false;
+      }
+    } else if (filter === 'CENTRAL_NSP') {
+      const text = `${scheme.name} ${scheme.provider} ${scheme.officialSource} ${scheme.slug}`.toLowerCase();
+      if (scheme.scope !== 'CENTRAL' && !text.includes('nsp')) {
+        return false;
+      }
+    } else if (filter === 'KARNATAKA_SSP') {
+      const text = `${scheme.name} ${scheme.provider} ${scheme.officialSource} ${scheme.targetState ?? ''} ${scheme.slug}`.toLowerCase();
+      if (!text.includes('karnataka') && !text.includes('ssp')) {
+        return false;
+      }
+    } else if (filter === 'AICTE_TECH') {
+      const text = `${scheme.name} ${scheme.provider} ${scheme.officialSource} ${scheme.slug}`.toLowerCase();
+      if (!text.includes('aicte') && !text.includes('technical')) {
+        return false;
+      }
+    }
+
+    if (q) {
+      const haystack = [
+        scheme.name,
+        scheme.provider,
+        scheme.authority,
+        scheme.targetState,
+        scheme.benefitAmountText,
+        scheme.officialSource,
+        scheme.slug,
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+      if (!haystack.includes(q)) {
+        return false;
+      }
+    }
+
+    return true;
+  });
+}
+
+/**
+ * Picks candidate scheme slugs for conflict-free recommendation across ALL verified schemes
+ * (preferring ELIGIBLE / NEARLY_ELIGIBLE matches, falling back to top benefit schemes).
+ */
+export function getRecommendationCandidateSlugs(schemes: Scheme[], matches: MatchResult[]): string[] {
+  const eligible = schemes.filter((s) => {
+    const m = matches.find((item) => item.schemeId === s.slug || item.schemeId === s.id);
+    return m?.status === 'ELIGIBLE' || m?.status === 'NEARLY_ELIGIBLE';
+  });
+
+  const pool = eligible.length > 0 ? eligible : schemes;
+  return [...pool]
+    .sort((a, b) => (b.maxBenefitAmount || 0) - (a.maxBenefitAmount || 0))
+    .map((s) => s.slug);
 }
 
 /**
@@ -114,7 +228,6 @@ export function calculateDeadlineTimeline(params: {
     };
   }
 
-  // Pick the earliest valid deadline among selected schemes
   const validDeadlines = schemes
     .map((s) => s.deadlineDate?.slice(0, 10))
     .filter((d): d is string => Boolean(d && /^\d{4}-\d{2}-\d{2}$/.test(d)))
@@ -126,7 +239,6 @@ export function calculateDeadlineTimeline(params: {
     0
   );
 
-  // Collect unique required certificates not yet owned
   const requiredKeys = new Set<string>();
   for (const scheme of schemes) {
     for (const rawCert of scheme.requiredDocumentTypes || []) {
@@ -136,7 +248,6 @@ export function calculateDeadlineTimeline(params: {
       }
     }
   }
-  // Ensure core welfare documents are included if scheme had none specified
   if (requiredKeys.size === 0) {
     requiredKeys.add('INCOME_CERTIFICATE');
     requiredKeys.add('BONAFIDE_CERTIFICATE');
@@ -183,24 +294,22 @@ export function calculateDeadlineTimeline(params: {
     milestones.push({
       date: startOn,
       title: `Apply for ${cert.label}`,
-      detail: `Estimated issuance lead time: ~${cert.leadDays} days`,
+      detail: `Start ~${cert.leadDays} days before submission (${cert.leadDays}d issuance lead time).`,
       type: 'certificate',
     });
   }
 
-  milestones.push({
-    date: safeSubmissionDate,
-    title: 'Target Safe Portal Submission',
-    detail: `Includes a ${bufferDays}-day buffer before closing for portal OTP/upload retries.`,
-    type: 'submit',
-  });
-
-  milestones.push({
-    date: targetDeadline,
-    title: 'Official Scholarship Deadline',
-    detail: `Final closing date across ${schemes.length} selected scheme${schemes.length === 1 ? '' : 's'}.`,
-    type: 'deadline',
-  });
+  for (const scheme of [...schemes].sort((a, b) => (a.deadlineDate || '').localeCompare(b.deadlineDate || ''))) {
+    const schemeDeadline = scheme.deadlineDate?.slice(0, 10);
+    if (!schemeDeadline) continue;
+    const submitDate = addDaysIso(schemeDeadline, -bufferDays);
+    milestones.push({
+      date: submitDate,
+      title: `Submit ${scheme.name}`,
+      detail: `Safe submission (${bufferDays}-day buffer before ${schemeDeadline} deadline).`,
+      type: 'submit',
+    });
+  }
 
   milestones.sort((a, b) => a.date.localeCompare(b.date));
 

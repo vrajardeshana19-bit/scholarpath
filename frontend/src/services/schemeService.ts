@@ -179,6 +179,10 @@ export class SchemeService {
   /**
    * Fetch schemes with search, multi-field filtering, and pagination from real backend: GET /api/v1/schemes
    */
+  public async listSchemes(limit = 50): Promise<FetchSchemesResult> {
+    return this.fetchSchemes({ page: 1, limit });
+  }
+
   public async fetchSchemes(options: SchemeFilterOptions = {}): Promise<FetchSchemesResult> {
     const params: Record<string, string | number | undefined> = {
       page: options.page || 1,
