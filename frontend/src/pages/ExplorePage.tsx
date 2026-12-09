@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useProfile } from '../contexts/ProfileContext';
-import { schemeService } from '../services/schemeService';
+import { schemeService, DiscoveredSchemeCandidate } from '../services/schemeService';
 import { workflowService } from '../services/workflowService';
 import { Scheme, SchemeType, ScopeType } from '../types/scheme';
 import { EligibilityState, MANDATORY_ELIGIBILITY_DISCLAIMER } from '../types/eligibility';
@@ -22,7 +22,12 @@ import {
   RefreshCw,
   ChevronLeft,
   ChevronRight,
-  Bookmark
+  Bookmark,
+  Sparkles,
+  ExternalLink,
+  CheckCircle2,
+  Plus,
+  X
 } from 'lucide-react';
 
 export const ExplorePage: React.FC = () => {
@@ -41,6 +46,41 @@ export const ExplorePage: React.FC = () => {
   const [totalCount, setTotalCount] = useState<number>(0);
   const [savedSlugs, setSavedSlugs] = useState<Set<string>>(new Set());
   const [savingSlug, setSavingSlug] = useState<string | null>(null);
+
+  // Official Scholarship Discovery Scanner state
+  const [isDiscoveryOpen, setIsDiscoveryOpen] = useState(false);
+  const [isScanning, setIsScanning] = useState(false);
+  const [discoveryError, setDiscoveryError] = useState<string | null>(null);
+  const [discoveredCandidates, setDiscoveredCandidates] = useState<DiscoveredSchemeCandidate[]>([]);
+  const [discoverySource, setDiscoverySource] = useState<string | null>(null);
+  const [addedCatalogSlugs, setAddedCatalogSlugs] = useState<Set<string>>(
+    () => new Set(schemeService.getPersistedDiscoveredSchemes().map((s) => s.slug))
+  );
+
+  const handleOpenDiscovery = async () => {
+    setIsDiscoveryOpen(true);
+    setIsScanning(true);
+    setDiscoveryError(null);
+    try {
+      const res = await schemeService.discoverOfficialSchemes({
+        query: searchQuery || undefined,
+        scope: selectedScope === 'ALL' ? 'all' : selectedScope === 'CENTRAL' ? 'central' : 'state',
+      });
+      setDiscoveredCandidates(res.candidates);
+      setDiscoverySource(res.source);
+    } catch (err) {
+      setDiscoveryError(err instanceof Error ? err.message : 'Failed to scan official portals.');
+    } finally {
+      setIsScanning(false);
+    }
+  };
+
+  const handleAddToCatalog = (candidate: DiscoveredSchemeCandidate) => {
+    const added = schemeService.addDiscoveredSchemeToCatalog(candidate);
+    setAddedCatalogSlugs((prev) => new Set(prev).add(added.slug));
+    setSchemes((prev) => (prev.some((s) => s.slug === added.slug) ? prev : [added, ...prev]));
+    setTotalCount((c) => c + (schemes.some((s) => s.slug === added.slug) ? 0 : 1));
+  };
 
   useEffect(() => {
     workflowService.listSaved()
@@ -85,9 +125,17 @@ export const ExplorePage: React.FC = () => {
         limit: 10,
       });
 
-      setSchemes(result.schemes);
+      const customAdded = page === 1 && !searchQuery.trim()
+        ? schemeService.getPersistedDiscoveredSchemes().filter((custom) => {
+            if (typeParam && custom.type !== typeParam) return false;
+            if (scopeParam && custom.scope !== scopeParam) return false;
+            return !result.schemes.some((s) => s.slug === custom.slug);
+          })
+        : [];
+
+      setSchemes([...customAdded, ...result.schemes]);
       setTotalPages(result.totalPages);
-      setTotalCount(result.total);
+      setTotalCount(result.total + customAdded.length);
     } catch (err: unknown) {
       // If backend fails, fallback to in-memory filter
       try {
@@ -135,6 +183,16 @@ export const ExplorePage: React.FC = () => {
       <PageHeader
         title="Scheme Directory"
         subtitle="Explore verified scholarships, fellowships, and tuition fee waivers for AY 2026–27 evaluated against your profile."
+        action={
+          <Button
+            size="sm"
+            variant="gold"
+            onClick={() => void handleOpenDiscovery()}
+            leftIcon={<Sparkles className="w-3.5 h-3.5" />}
+          >
+            Discover New Official Schemes
+          </Button>
+        }
       />
 
       {/* Mandatory Regulatory Assessment Notice */}
@@ -334,6 +392,123 @@ export const ExplorePage: React.FC = () => {
               </Button>
             </div>
           )}
+        </div>
+      )}
+
+      {/* Official Scholarship Discovery Modal */}
+      {isDiscoveryOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-ink/55 backdrop-blur-sm flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="discovery-modal-title"
+        >
+          <div className="bg-paper-surface border border-line rounded-lg shadow-xl w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden">
+            <div className="p-4 border-b border-line flex items-center justify-between bg-paper-muted">
+              <div>
+                <h2 id="discovery-modal-title" className="text-sm font-bold text-ink flex items-center gap-2">
+                  <Sparkles className="w-4 h-4 text-gold-hover" />
+                  <span>Verified Official Scholarship Discovery</span>
+                </h2>
+                <p className="text-[11px] text-muted">
+                  Scans official AY 2026–27 NSP, Karnataka SSP, AICTE, and UGC announcements before adding to your catalog.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsDiscoveryOpen(false)}
+                className="text-muted hover:text-ink p-1"
+                aria-label="Close discovery modal"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-4 overflow-y-auto space-y-3 flex-1">
+              {isScanning ? (
+                <div className="flex flex-col items-center justify-center py-12 space-y-2 text-xs text-muted">
+                  <Loader2 className="w-6 h-6 animate-spin text-ink" />
+                  <span>Scanning official scholarship portals...</span>
+                </div>
+              ) : discoveryError ? (
+                <div role="alert" className="p-3 rounded bg-red-50 border border-red-200 text-xs text-red-700">
+                  {discoveryError}
+                </div>
+              ) : discoveredCandidates.length === 0 ? (
+                <p className="text-xs text-muted text-center py-8">
+                  No additional announcements matched your current filter.
+                </p>
+              ) : (
+                <>
+                  {discoverySource && (
+                    <div className="text-[11px] text-muted flex items-center justify-between">
+                      <span>Found {discoveredCandidates.length} official portal announcements</span>
+                      <span className="font-semibold text-green">
+                        {discoverySource === 'gemini_discovery' ? 'AI + Official Feed' : 'Curated Official Feed'}
+                      </span>
+                    </div>
+                  )}
+                  {discoveredCandidates.map((candidate) => {
+                    const isAdded = addedCatalogSlugs.has(candidate.slug);
+                    return (
+                      <Card key={candidate.slug} padding="sm" className="bg-paper">
+                        <div className="space-y-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-green-surface border border-green/30 text-[10px] font-bold text-green">
+                              <ShieldCheck className="w-3 h-3" />
+                              Verified Official Portal
+                            </span>
+                            <span className="text-[11px] text-muted font-medium">
+                              Deadline: {candidate.deadline}
+                            </span>
+                          </div>
+
+                          <div>
+                            <h3 className="text-sm font-bold text-ink">{candidate.title}</h3>
+                            <p className="text-[11px] text-muted">
+                              {candidate.authority} · <strong className="text-ink">{candidate.financialBenefit}</strong>
+                            </p>
+                          </div>
+
+                          <p className="text-xs text-muted leading-relaxed">
+                            {candidate.eligibilitySummary}
+                          </p>
+
+                          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                            <a
+                              href={candidate.officialUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 text-[11px] font-semibold text-ink underline hover:text-gold-hover"
+                            >
+                              <span>{candidate.portalName}</span>
+                              <ExternalLink className="w-3 h-3" />
+                            </a>
+
+                            <Button
+                              size="sm"
+                              variant={isAdded ? 'outline' : 'primary'}
+                              disabled={isAdded}
+                              onClick={() => handleAddToCatalog(candidate)}
+                              leftIcon={
+                                isAdded ? (
+                                  <CheckCircle2 className="w-3.5 h-3.5 text-green" />
+                                ) : (
+                                  <Plus className="w-3.5 h-3.5" />
+                                )
+                              }
+                            >
+                              {isAdded ? 'Added to Catalog' : 'Add to Catalog'}
+                            </Button>
+                          </div>
+                        </div>
+                      </Card>
+                    );
+                  })}
+                </>
+              )}
+            </div>
+          </div>
         </div>
       )}
     </div>

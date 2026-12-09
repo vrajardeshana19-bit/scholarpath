@@ -23,6 +23,14 @@ export type AvailabilityStatus =
   | 'EXPIRED'
   | 'NEEDS_VERIFICATION';
 
+export interface ScannedAttachment {
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  uploadedAt: string;
+  previewDataUrl?: string;
+}
+
 export interface PassportDocument {
   id: string;
   backendId?: string;

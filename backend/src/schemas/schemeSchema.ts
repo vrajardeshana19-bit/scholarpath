@@ -24,3 +24,11 @@ export const schemeQuerySchema = z.object({
 });
 
 export type SchemeQueryInput = z.infer<typeof schemeQuerySchema>;
+
+export const discoverSchemesSchema = z.object({
+  query: z.string().trim().max(120).optional(),
+  scope: z.enum(['all', 'central', 'state']).optional().default('all'),
+  state: z.string().trim().max(80).optional()
+});
+
+export type DiscoverSchemesInput = z.infer<typeof discoverSchemesSchema>;

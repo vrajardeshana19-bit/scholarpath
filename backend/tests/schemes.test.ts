@@ -1,6 +1,7 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import request from 'supertest';
 import { createApp } from '../src/app';
+import { discoverOfficialSchemes, isOfficialPortalUrl } from '../src/services/schemeDiscoveryService';
 
 describe('Scheme Endpoints (/schemes, /schemes/:slug)', () => {
   const app = createApp();
@@ -69,5 +70,89 @@ describe('Scheme Endpoints (/schemes, /schemes/:slug)', () => {
 
     expect(response.status).toBe(400);
     expect(response.body.error.code).toBe('VALIDATION_ERROR');
+  });
+});
+
+describe('Scheme Discovery Endpoint & Service (POST /schemes/discover)', () => {
+  const app = createApp();
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('POST /schemes/discover returns curated verified official 2026-27 announcements', async () => {
+    const response = await request(app)
+      .post('/schemes/discover')
+      .send({ scope: 'central' });
+
+    expect(response.status).toBe(200);
+    expect(response.body.candidates).toBeInstanceOf(Array);
+    expect(response.body.candidates.length).toBeGreaterThan(0);
+    for (const candidate of response.body.candidates) {
+      expect(candidate.verifiedOfficialPortal).toBe(true);
+      expect(candidate.scope).toBe('central');
+      expect(isOfficialPortalUrl(candidate.officialUrl)).toBe(true);
+    }
+  });
+
+  it('rejects unverified non-official URLs returned by Gemini and merges valid official ones', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        candidates: [
+          {
+            content: {
+              parts: [
+                {
+                  text: JSON.stringify([
+                    {
+                      slug: 'fake-phishing-scheme',
+                      title: 'Fake Phishing Scholarship',
+                      authority: 'Scam Org',
+                      portalName: 'Fake Portal',
+                      officialUrl: 'https://scam-scholarship.example.com/apply',
+                      scope: 'central',
+                      state: null,
+                      type: 'scholarship',
+                      category: null,
+                      financialBenefit: 'Rs 1,00,000',
+                      maxBenefitAmount: 100000,
+                      deadline: '2026-12-01',
+                      eligibilitySummary: 'Should be rejected due to non-official domain.',
+                      requiredDocuments: ['INCOME_CERTIFICATE']
+                    },
+                    {
+                      slug: 'nsp-new-merit-2026',
+                      title: 'NSP National Merit Initiative 2026',
+                      authority: 'Ministry of Education',
+                      portalName: 'National Scholarship Portal',
+                      officialUrl: 'https://scholarships.gov.in/merit-2026',
+                      scope: 'central',
+                      state: null,
+                      type: 'scholarship',
+                      category: 'GENERAL',
+                      financialBenefit: 'Rs 20,000/yr',
+                      maxBenefitAmount: 20000,
+                      deadline: '2026-12-10',
+                      eligibilitySummary: 'Meritorious undergraduate students across India.',
+                      requiredDocuments: ['INCOME_CERTIFICATE', 'BONAFIDE_CERTIFICATE']
+                    }
+                  ])
+                }
+              ]
+            }
+          }
+        ]
+      })
+    } as unknown as Response);
+
+    const result = await discoverOfficialSchemes(
+      { scope: 'central' },
+      { apiKey: 'test-key', model: 'gemini-3.5-flash-lite' }
+    );
+
+    expect(result.source).toBe('gemini_discovery');
+    expect(result.candidates.some((c) => c.slug === 'fake-phishing-scheme')).toBe(false);
+    expect(result.candidates.some((c) => c.slug === 'nsp-new-merit-2026')).toBe(true);
   });
 });

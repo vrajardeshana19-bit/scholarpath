@@ -1,6 +1,7 @@
 import { Router, Request, Response, NextFunction } from 'express';
-import { schemeQuerySchema } from '../schemas/schemeSchema';
+import { schemeQuerySchema, discoverSchemesSchema } from '../schemas/schemeSchema';
 import { getSchemes, getSchemeBySlug } from '../services/schemeService';
+import { discoverOfficialSchemes } from '../services/schemeDiscoveryService';
 import { NotFoundError } from '../errors/AppError';
 
 export const schemeRouter = Router();
@@ -14,6 +15,17 @@ schemeRouter.get('/schemes', async (req: Request, res: Response, next: NextFunct
   try {
     const validatedQuery = schemeQuerySchema.parse(req.query);
     const result = await getSchemes(validatedQuery);
+
+    res.status(200).json(result);
+  } catch (err) {
+    next(err);
+  }
+});
+
+schemeRouter.post('/schemes/discover', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const validated = discoverSchemesSchema.parse(req.body ?? {});
+    const result = await discoverOfficialSchemes(validated);
 
     res.status(200).json(result);
   } catch (err) {

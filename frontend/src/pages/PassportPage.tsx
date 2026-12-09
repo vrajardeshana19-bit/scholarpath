@@ -1,7 +1,19 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useProfile } from '../contexts/ProfileContext';
-import { PassportDocument, DocumentType, AvailabilityStatus, VerificationStatus } from '../types/passport';
+import {
+  PassportDocument,
+  DocumentType,
+  AvailabilityStatus,
+  VerificationStatus,
+  ScannedAttachment
+} from '../types/passport';
 import { documentService } from '../services/profileService';
+import {
+  getAllScannedAttachments,
+  saveScannedAttachment,
+  removeScannedAttachment,
+  validateScanFile
+} from '../services/passportAttachmentStorage';
 import { PageHeader } from '../components/layout/PageHeader';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from '../components/common/Card';
 import { Button } from '../components/common/Button';
@@ -17,7 +29,10 @@ import {
   X,
   CheckCircle2,
   FileText,
-  Sparkles
+  Sparkles,
+  Upload,
+  Eye,
+  Paperclip
 } from 'lucide-react';
 
 
@@ -49,6 +64,19 @@ export const PassportPage: React.FC = () => {
   const [validityYear, setValidityYear] = useState('2026-27');
   const [availability, setAvailability] = useState<AvailabilityStatus>('AVAILABLE');
   const [notes, setNotes] = useState('');
+  const [pendingAttachment, setPendingAttachment] = useState<ScannedAttachment | null>(null);
+  const [attachmentRemoved, setAttachmentRemoved] = useState(false);
+  const [scanError, setScanError] = useState<string | null>(null);
+
+  // Scanned attachments state (persisted locally by user/document ID)
+  const [attachmentsByDocId, setAttachmentsByDocId] = useState<Record<string, ScannedAttachment>>(() =>
+    getAllScannedAttachments(profile.userId)
+  );
+  const [previewDoc, setPreviewDoc] = useState<{ doc: PassportDocument; attachment: ScannedAttachment } | null>(null);
+
+  useEffect(() => {
+    setAttachmentsByDocId(getAllScannedAttachments(profile.userId));
+  }, [profile.userId]);
 
   const documents = profile.documents || [];
 
@@ -68,6 +96,9 @@ export const PassportPage: React.FC = () => {
     setValidityYear('2026-2031');
     setAvailability('AVAILABLE');
     setNotes('');
+    setPendingAttachment(null);
+    setAttachmentRemoved(false);
+    setScanError(null);
     setIsModalOpen(true);
   };
 
@@ -81,7 +112,36 @@ export const PassportPage: React.FC = () => {
     setValidityYear(doc.validityYear || '2026-27');
     setAvailability(doc.availabilityStatus || (doc.verificationStatus === 'VERIFIED' ? 'AVAILABLE' : 'NEEDS_VERIFICATION'));
     setNotes(doc.notes || '');
+    setPendingAttachment(attachmentsByDocId[doc.id] ?? null);
+    setAttachmentRemoved(false);
+    setScanError(null);
     setIsModalOpen(true);
+  };
+
+  const handleScanFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setScanError(null);
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const validation = validateScanFile(file);
+    if (!validation.valid) {
+      setScanError(validation.error || 'Invalid file.');
+      e.target.value = '';
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      setPendingAttachment({
+        fileName: file.name,
+        mimeType: file.type || (file.name.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'image/jpeg'),
+        sizeBytes: file.size,
+        uploadedAt: new Date().toISOString(),
+        previewDataUrl: typeof reader.result === 'string' ? reader.result : undefined,
+      });
+      setAttachmentRemoved(false);
+    };
+    reader.readAsDataURL(file);
   };
 
   const handleSaveDocument = async (e: React.FormEvent) => {
@@ -114,6 +174,12 @@ export const PassportPage: React.FC = () => {
       docToSave.backendId = backendId;
     }
 
+    if (pendingAttachment) {
+      setAttachmentsByDocId(saveScannedAttachment(docToSave.id, pendingAttachment, profile.userId));
+    } else if (attachmentRemoved && editingDocId) {
+      setAttachmentsByDocId(removeScannedAttachment(editingDocId, profile.userId));
+    }
+
     const updatedProfile = documentService.addOrUpdateDocument(profile, docToSave, profile.userId);
     await updateProfile(updatedProfile);
     await recalculateEligibility();
@@ -126,11 +192,20 @@ export const PassportPage: React.FC = () => {
     if (window.confirm(`Are you sure you want to remove metadata for "${name}"?`)) {
       const targetDoc = documents.find((d) => d.id === id);
       await documentService.deleteDocumentFromBackend(targetDoc?.backendId || id);
+      setAttachmentsByDocId(removeScannedAttachment(id, profile.userId));
       const updatedProfile = documentService.removeDocument(profile, id, profile.userId);
       await updateProfile(updatedProfile);
       await recalculateEligibility();
       showToast('Document metadata record deleted.');
     }
+  };
+
+  const handleRemoveAttachmentOnly = (docId: string) => {
+    setAttachmentsByDocId(removeScannedAttachment(docId, profile.userId));
+    if (previewDoc?.doc.id === docId) {
+      setPreviewDoc(null);
+    }
+    showToast('Scanned attachment removed from browser storage.');
   };
 
   const handleQuickStatusChange = async (doc: PassportDocument, newStatus: AvailabilityStatus) => {
@@ -315,6 +390,26 @@ export const PassportPage: React.FC = () => {
                       {doc.notes && (
                         <div className="pt-1 text-muted text-[11px]">
                           <span className="font-semibold text-ink">Notes: </span>{doc.notes}
+                        </div>
+                      )}
+                      {attachmentsByDocId[doc.id] && (
+                        <div className="mt-2 p-2 rounded bg-green-surface/60 border border-green/30 flex items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-green truncate">
+                            <Paperclip className="w-3.5 h-3.5 shrink-0" />
+                            <span className="truncate">
+                              Scanned Copy Attached ({attachmentsByDocId[doc.id].fileName})
+                            </span>
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPreviewDoc({ doc, attachment: attachmentsByDocId[doc.id] })
+                            }
+                            className="inline-flex items-center gap-1 text-[11px] font-bold text-ink underline hover:text-gold-hover shrink-0"
+                          >
+                            <Eye className="w-3 h-3" />
+                            Preview Scan
+                          </button>
                         </div>
                       )}
                     </CardContent>
@@ -554,6 +649,53 @@ export const PassportPage: React.FC = () => {
                 placeholder="e.g. Applied via Bangalore One center"
               />
 
+              {/* Optional Scanned Copy Upload (stored locally, never bloats PUT /profile) */}
+              <div className="p-3 rounded-md border border-line bg-paper-muted/50 space-y-2">
+                <label htmlFor="passport-scan-upload" className="block font-semibold text-ink">
+                  Upload Scanned Copy (PDF / JPG / PNG, max 2 MB)
+                </label>
+                <div className="flex flex-wrap items-center gap-2">
+                  <label
+                    htmlFor="passport-scan-upload"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-line bg-paper-surface text-ink font-semibold cursor-pointer hover:bg-paper-muted transition-colors"
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>{pendingAttachment ? 'Replace File' : 'Choose File'}</span>
+                  </label>
+                  <input
+                    id="passport-scan-upload"
+                    type="file"
+                    accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+                    onChange={handleScanFileChange}
+                    className="sr-only"
+                  />
+                  {pendingAttachment ? (
+                    <div className="flex items-center gap-2 text-[11px] text-green font-medium">
+                      <span className="truncate max-w-[200px]">{pendingAttachment.fileName}</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPendingAttachment(null);
+                          setAttachmentRemoved(true);
+                        }}
+                        className="text-red-600 underline font-semibold"
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  ) : (
+                    <span className="text-[11px] text-muted">
+                      Stored locally in your browser for quick preview.
+                    </span>
+                  )}
+                </div>
+                {scanError && (
+                  <p role="alert" className="text-[11px] text-red-600 font-medium">
+                    {scanError}
+                  </p>
+                )}
+              </div>
+
               <div className="flex items-center justify-end gap-2 pt-3 border-t border-line">
                 <Button
                   type="button"
@@ -567,6 +709,88 @@ export const PassportPage: React.FC = () => {
                 </Button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Preview Scanned Copy Modal */}
+      {previewDoc && (
+        <div
+          className="fixed inset-0 z-50 bg-ink/60 backdrop-blur-sm flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="preview-scan-title"
+        >
+          <div className="bg-paper-surface border border-line rounded-lg shadow-xl w-full max-w-2xl overflow-hidden">
+            <div className="p-4 border-b border-line flex items-center justify-between bg-paper-muted">
+              <div>
+                <h3 id="preview-scan-title" className="text-sm font-bold text-ink">
+                  {previewDoc.doc.documentName}
+                </h3>
+                <p className="text-[11px] text-muted">
+                  {previewDoc.attachment.fileName} · {(previewDoc.attachment.sizeBytes / 1024).toFixed(1)} KB
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreviewDoc(null)}
+                className="text-muted hover:text-ink p-1"
+                aria-label="Close scan preview"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-4 bg-paper flex flex-col items-center justify-center min-h-[260px]">
+              {previewDoc.attachment.mimeType.startsWith('image/') && previewDoc.attachment.previewDataUrl ? (
+                <img
+                  src={previewDoc.attachment.previewDataUrl}
+                  alt={`Scanned preview of ${previewDoc.doc.documentName}`}
+                  className="max-h-[65vh] w-auto rounded border border-line object-contain"
+                />
+              ) : (
+                <div className="w-full space-y-3 text-center">
+                  <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-paper-surface border border-line text-xs font-bold text-ink">
+                    <FileText className="w-4 h-4 text-green" />
+                    <span>PDF Document Attached ({previewDoc.attachment.fileName})</span>
+                  </div>
+                  {previewDoc.attachment.previewDataUrl && (
+                    <iframe
+                      title={`PDF Preview for ${previewDoc.doc.documentName}`}
+                      src={previewDoc.attachment.previewDataUrl}
+                      className="w-full h-[50vh] rounded border border-line bg-white"
+                    />
+                  )}
+                </div>
+              )}
+            </div>
+
+            <div className="p-3 border-t border-line flex flex-wrap items-center justify-between gap-2 bg-paper-surface text-xs">
+              <div className="flex items-center gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    const target = previewDoc.doc;
+                    setPreviewDoc(null);
+                    openEditModal(target);
+                  }}
+                >
+                  Replace Scan
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="text-red-600 hover:bg-red-50"
+                  onClick={() => handleRemoveAttachmentOnly(previewDoc.doc.id)}
+                >
+                  Remove Scan
+                </Button>
+              </div>
+              <Button size="sm" variant="primary" onClick={() => setPreviewDoc(null)}>
+                Done
+              </Button>
+            </div>
           </div>
         </div>
       )}

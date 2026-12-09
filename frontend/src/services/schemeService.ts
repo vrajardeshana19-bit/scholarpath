@@ -1,8 +1,36 @@
 import { Scheme, SchemeType, ScopeType } from '../types/scheme';
 import { EducationLevel, SocialCategory } from '../types/profile';
+import { DocumentType } from '../types/passport';
 import { VERIFIED_SCHEMES } from '../fixtures/verifiedSchemes';
 import { apiClient } from './apiClient';
-import { toFrontendScheme, BackendSchemeRecord } from './schemeAdapter';
+import { toFrontendScheme, toFrontendSchemeType, toFrontendScope, BackendSchemeRecord } from './schemeAdapter';
+
+export interface DiscoveredSchemeCandidate {
+  slug: string;
+  title: string;
+  authority: string;
+  portalName: string;
+  officialUrl: string;
+  scope: 'central' | 'state';
+  state: string | null;
+  type: 'scholarship' | 'fee_waiver' | 'hostel_stipend' | 'fellowship';
+  category: string | null;
+  financialBenefit: string;
+  maxBenefitAmount: number;
+  deadline: string;
+  eligibilitySummary: string;
+  requiredDocuments: string[];
+  verifiedOfficialPortal: true;
+  sourceType: 'gemini_discovery' | 'curated_official_feed';
+}
+
+export interface DiscoverSchemesResponse {
+  candidates: DiscoveredSchemeCandidate[];
+  source: 'gemini_discovery' | 'curated_official_feed';
+  scannedAt: string;
+}
+
+const DISCOVERED_CATALOG_KEY = 'scholarpath_discovered_schemes_v1';
 
 export interface SchemeFilterOptions {
   query?: string;
@@ -35,6 +63,95 @@ export interface FetchSchemesResult {
 
 export class SchemeService {
   private schemes: Scheme[] = VERIFIED_SCHEMES;
+
+  constructor() {
+    const persistedDiscovered = this.getPersistedDiscoveredSchemes();
+    if (persistedDiscovered.length > 0) {
+      this.cacheSchemes(persistedDiscovered);
+    }
+  }
+
+  public getPersistedDiscoveredSchemes(): Scheme[] {
+    try {
+      const raw = localStorage.getItem(DISCOVERED_CATALOG_KEY);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw) as unknown;
+      return Array.isArray(parsed) ? (parsed as Scheme[]) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  public async discoverOfficialSchemes(options: {
+    query?: string;
+    scope?: 'all' | 'central' | 'state';
+    state?: string;
+  } = {}): Promise<DiscoverSchemesResponse> {
+    return apiClient.post<DiscoverSchemesResponse>('/schemes/discover', {
+      query: options.query || undefined,
+      scope: options.scope || 'all',
+      state: options.state || undefined,
+    });
+  }
+
+  public addDiscoveredSchemeToCatalog(candidate: DiscoveredSchemeCandidate): Scheme {
+    const validDocTypes = new Set<string>([
+      'INCOME_CERTIFICATE',
+      'CASTE_CERTIFICATE',
+      'DOMICILE_CERTIFICATE',
+      'MARKS_CARD_10TH',
+      'MARKS_CARD_12TH',
+      'MARKS_CARD_PREVIOUS_SEM',
+      'AADHAAR_CARD',
+      'BONAFIDE_CERTIFICATE',
+      'DISABILITY_CERTIFICATE',
+      'BANK_PASSBOOK_SEEDED',
+    ]);
+
+    const requiredDocumentTypes = (candidate.requiredDocuments || [])
+      .filter((d) => validDocTypes.has(d))
+      .map((d) => d as DocumentType);
+
+    const mapped: Scheme = {
+      id: candidate.slug,
+      slug: candidate.slug,
+      name: candidate.title,
+      description: candidate.eligibilitySummary,
+      provider: candidate.authority,
+      authority: candidate.authority,
+      scope: toFrontendScope(candidate.scope),
+      targetState: candidate.state || undefined,
+      academicYear: '2026-27',
+      type: toFrontendSchemeType(candidate.type),
+      educationLevels: ['UNDERGRADUATE', 'POSTGRADUATE', 'DIPLOMA'],
+      allowedCategories: ['GENERAL', 'OBC', 'SC', 'ST', 'EWS', 'MINORITY'],
+      requiredDomicile: candidate.state || undefined,
+      genderRestriction: candidate.category === 'FEMALE' ? 'FEMALE_ONLY' : 'ALL',
+      benefitAmountText: candidate.financialBenefit,
+      maxBenefitAmount: candidate.maxBenefitAmount || 15000,
+      deadlineDate: candidate.deadline,
+      startDocumentsByDate: candidate.deadline,
+      officialSource: candidate.portalName,
+      sourceTier: 'TIER_1_OFFICIAL',
+      verifiedYear: '2026-27',
+      officialUrl: candidate.officialUrl,
+      ruleVersion: '2026.1',
+      requiredDocumentTypes:
+        requiredDocumentTypes.length > 0
+          ? requiredDocumentTypes
+          : ['INCOME_CERTIFICATE', 'BONAFIDE_CERTIFICATE'],
+    };
+
+    const existing = this.getPersistedDiscoveredSchemes().filter((s) => s.slug !== mapped.slug);
+    const updated = [mapped, ...existing];
+    try {
+      localStorage.setItem(DISCOVERED_CATALOG_KEY, JSON.stringify(updated));
+    } catch {
+      // ignore storage quota errors
+    }
+    this.cacheSchemes([mapped]);
+    return mapped;
+  }
 
   /**
    * Synchronously return all schemes from local verified catalog (cached or fallback)
