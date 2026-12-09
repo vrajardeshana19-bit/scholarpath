@@ -53,7 +53,7 @@ export const ForgotPasswordPage: React.FC = () => {
               <Input
                 label="Registered Email Address"
                 type="email"
-                placeholder="e.g. vraj@scholarpath.in"
+                placeholder="e.g. student@scholarpath.in"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required

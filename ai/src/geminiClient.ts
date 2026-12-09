@@ -18,6 +18,17 @@ export interface AIExplanationResult {
   machine?: boolean;
 }
 
+function stripMarkdown(text: string): string {
+  return text
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/\*([^*\n]+)\*/g, '$1')
+    .replace(/__([^_]+)__/g, '$1')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/^\s*#{1,6}\s+/gm, '')
+    .replace(/\*\*/g, '')
+    .trim();
+}
+
 export async function explainMatchWithAI(
   profile: Partial<StudentProfile>,
   match: SchemeMatch,
@@ -26,7 +37,7 @@ export async function explainMatchWithAI(
   const timeoutMs = options.timeoutMs || 8000;
   const language = options.language || 'en';
   const apiKey = options.apiKey || process.env.GEMINI_API_KEY;
-  const model = (options.model || process.env.GEMINI_MODEL || 'gemini-2.5-flash').trim();
+  const model = (options.model || process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite').trim();
 
   if (!apiKey) {
     return {
@@ -56,7 +67,7 @@ export async function explainMatchWithAI(
             {
               role: 'user',
               parts: [
-                { text: `${systemPrompt}\n\nVERIFIED JSON CONTEXT:\n${userContextJson}\n\nPlease summarize the eligibility status concise and accurately.` }
+                { text: `${systemPrompt}\n\nVERIFIED JSON CONTEXT:\n${userContextJson}\n\nProvide a concise, plain-language explanation using the exact 3 sections above with no Markdown asterisks.` }
               ]
             }
           ]
@@ -131,7 +142,7 @@ export async function explainMatchWithAI(
     }
 
     return {
-      text: generatedText.trim(),
+      text: stripMarkdown(generatedText),
       isFallback: false,
       language,
       machine: language !== 'en',

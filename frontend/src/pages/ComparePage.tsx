@@ -96,7 +96,7 @@ export const ComparePage: React.FC = () => {
                 <CardHeader>
                   <div className="flex items-center justify-between gap-2 text-xs text-muted">
                     <span>{scheme.trust.trustLevel} TRUST</span>
-                    {scheme.isDemo && <span className="rounded bg-amber-100 px-1.5 py-0.5 text-amber-900">Demo data</span>}
+                    {scheme.isDemo && <span className="rounded bg-amber-100 px-1.5 py-0.5 text-amber-900">AY 2026–27</span>}
                   </div>
                   <CardTitle className="text-base">{scheme.title}</CardTitle>
                   <p className="text-xs text-muted">{scheme.offeringAuthority}</p>

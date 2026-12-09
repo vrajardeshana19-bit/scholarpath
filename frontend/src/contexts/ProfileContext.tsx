@@ -38,7 +38,7 @@ interface ProfileContextType {
 const ProfileContext = createContext<ProfileContextType | undefined>(undefined);
 
 export const ProfileProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { user, markProfileCompleted } = useAuth();
+  const { user, markProfileCompleted, syncDisplayName } = useAuth();
 
   // Initialize profile scoped to current authenticated user
   const [profile, setProfile] = useState<StudentProfile>(() => {
@@ -123,7 +123,7 @@ export const ProfileProvider: React.FC<{ children: React.ReactNode }> = ({ child
       if (err instanceof ApiError) {
         if (err.code === 'NETWORK_UNAVAILABLE' || err.status === 0) {
           setIsDemoMode(true);
-          setApiError('Backend server is offline. Running in Local Demo Mode.');
+          setApiError('Backend server is unreachable. Evaluating with local criteria.');
         } else if (err.status === 404) {
           // Profile not yet created on backend: sync it first
           try {
@@ -232,6 +232,9 @@ export const ProfileProvider: React.FC<{ children: React.ReactNode }> = ({ child
     const stats = profileService.calculateCompletion(saved);
     if (stats.isComplete) {
       markProfileCompleted(true);
+    }
+    if (saved.fullName && saved.fullName !== 'Guest Student') {
+      syncDisplayName(saved.fullName);
     }
 
     // 2. Asynchronous backend persistence

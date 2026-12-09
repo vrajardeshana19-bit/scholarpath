@@ -2,8 +2,34 @@ import { User } from '../types/user';
 import { normalizeBaseUrl } from './apiClient';
 
 const AUTH_STORAGE_KEY = 'scholarpath_user';
+const VISITOR_ID_STORAGE_KEY = 'scholarpath_visitor_id';
+
+function generateVisitorId(): string {
+  const randomPart =
+    typeof globalThis.crypto?.randomUUID === 'function'
+      ? globalThis.crypto.randomUUID().replace(/-/g, '').slice(0, 12)
+      : `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+  return `student_${randomPart}`;
+}
 
 export class AuthService {
+  /**
+   * Returns a stable per-browser visitor ID stored in localStorage so each public
+   * visitor gets an isolated PostgreSQL profile, saved schemes, and documents.
+   */
+  public getOrCreateVisitorId(): string {
+    try {
+      const existingId = localStorage.getItem(VISITOR_ID_STORAGE_KEY);
+      if (existingId && existingId.trim().length > 0) {
+        return existingId;
+      }
+      const newId = generateVisitorId();
+      localStorage.setItem(VISITOR_ID_STORAGE_KEY, newId);
+      return newId;
+    } catch {
+      return generateVisitorId();
+    }
+  }
   private getApiBaseUrl(): string {
     const envBaseUrl = typeof import.meta !== 'undefined' ? import.meta.env?.VITE_API_BASE_URL : undefined;
     return normalizeBaseUrl(envBaseUrl, 'http://localhost:3001/api/v1');
@@ -120,28 +146,42 @@ export class AuthService {
   }
 
   /**
-   * Get default pre-configured demo user for instant testing
+   * Get or create an isolated per-browser guest student session for instant use.
    */
   public getDemoUser(): User {
-    const demoUser: User = {
-      id: 'demo-user-vraj',
-      name: 'Vraj Ardeshana',
-      email: 'vraj@scholarpath.in',
+    const existing = this.getCurrentUser();
+    if (existing) {
+      return existing;
+    }
+
+    const visitorId = this.getOrCreateVisitorId();
+    const guestUser: User = {
+      id: visitorId,
+      name: 'Guest Student',
+      email: `${visitorId}@scholarpath.local`,
       profileCompleted: true,
-      createdAt: '2026-10-01T00:00:00.000Z',
+      createdAt: new Date().toISOString(),
     };
-    localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(demoUser));
-    return demoUser;
+    try {
+      localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(guestUser));
+    } catch {
+      // Ignore storage quota errors
+    }
+    return guestUser;
   }
 
   /**
-   * Sign in as the default demo student and initialize the backend session.
+   * Start a quick student session and initialize the backend session.
    */
   public async loginAsDemoUser(): Promise<User> {
-    const demoUser = this.getDemoUser();
-    await this.syncBackendSession(demoUser);
-    localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(demoUser));
-    return demoUser;
+    const guestUser = this.getDemoUser();
+    await this.syncBackendSession(guestUser);
+    try {
+      localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(guestUser));
+    } catch {
+      // Ignore storage quota errors
+    }
+    return guestUser;
   }
 }
 

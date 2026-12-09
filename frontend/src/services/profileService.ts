@@ -163,7 +163,7 @@ export class ProfileService {
       const genericStored = localStorage.getItem(GENERIC_PROFILE_STORAGE_KEY);
       if (genericStored) {
         const parsed = JSON.parse(genericStored);
-        if (!userId || parsed.userId === userId || userId === 'demo-user-vraj') {
+        if (!userId || parsed.userId === userId) {
           return this.sanitizeProfile(parsed);
         }
       }
@@ -171,9 +171,14 @@ export class ProfileService {
       // Fall through
     }
 
-    // 3. Fallback: Demo user returns full demo dataset
-    if (!userId || userId === 'demo-user-vraj') {
-      return { ...DEFAULT_DEMO_PROFILE };
+    // 3. Starter profile for guest/per-browser visitor sessions or unauthenticated initial load
+    if (!userId || userId.startsWith('student_')) {
+      return {
+        ...DEFAULT_DEMO_PROFILE,
+        userId,
+        fullName: userMeta?.name || DEFAULT_DEMO_PROFILE.fullName,
+        email: userMeta?.email || DEFAULT_DEMO_PROFILE.email,
+      };
     }
 
     // 4. Returning initial profile for new registered user
@@ -204,18 +209,22 @@ export class ProfileService {
   }
 
   /**
-   * Reset profile to demo default or initial blank profile
+   * Reset profile to starter guest profile or initial blank profile
    */
   public resetToDefault(userId?: string): StudentProfile {
-    if (userId && userId !== 'demo-user-vraj') {
+    if (userId && !userId.startsWith('student_')) {
       const initial = this.createInitialProfile({ id: userId, name: '', email: '' });
       this.saveProfile(initial, userId);
       return initial;
     }
 
-    const demo = { ...DEFAULT_DEMO_PROFILE, updatedAt: new Date().toISOString() };
-    this.saveProfile(demo, 'demo-user-vraj');
-    return demo;
+    const starter: StudentProfile = {
+      ...DEFAULT_DEMO_PROFILE,
+      userId,
+      updatedAt: new Date().toISOString(),
+    };
+    this.saveProfile(starter, userId);
+    return starter;
   }
 
   /**

@@ -95,10 +95,12 @@ describe('AI Layer Adversarial & Safety Unit Tests', () => {
     expect(resHi.isFallback).toBe(true);
     expect(resHi.language).toBe('hi');
     expect(resHi.text).toContain('Central Sector Scheme of Scholarships');
-    expect(resHi.text).toContain('शर्तों को पूरा');
+    expect(resHi.text).toContain('VERDICT:');
+    expect(resHi.text).toContain('NEXT STEPS:');
+    expect(resHi.text).not.toContain('**');
   });
 
-  it('8. explainMatchWithAI targets gemini-2.5-flash by default and honors GEMINI_MODEL override', async () => {
+  it('8. explainMatchWithAI targets gemini-3.5-flash-lite by default, honors model override, and strips Markdown', async () => {
     const { explainMatchWithAI } = await import('../src/geminiClient.js');
     const originalFetch = global.fetch;
     const capturedUrls: string[] = [];
@@ -114,7 +116,7 @@ describe('AI Layer Adversarial & Safety Unit Tests', () => {
                 content: {
                   parts: [
                     {
-                      text: 'Central Sector Scheme of Scholarships matches your profile with Rs 12000 benefit before 2026-10-31 at https://scholarships.gov.in',
+                      text: '**VERDICT:** Central Sector Scheme of Scholarships matches your profile with Rs 12000 benefit before 2026-10-31 at https://scholarships.gov.in',
                     },
                   ],
                 },
@@ -127,7 +129,8 @@ describe('AI Layer Adversarial & Safety Unit Tests', () => {
     try {
       const resDefault = await explainMatchWithAI({}, mockMatch, { apiKey: 'dummy-key', language: 'en' });
       expect(resDefault.isFallback).toBe(false);
-      expect(capturedUrls[0]).toContain('/models/gemini-2.5-flash:generateContent');
+      expect(resDefault.text).not.toContain('**');
+      expect(capturedUrls[0]).toContain('/models/gemini-3.5-flash-lite:generateContent');
 
       await explainMatchWithAI({}, mockMatch, {
         apiKey: 'dummy-key',

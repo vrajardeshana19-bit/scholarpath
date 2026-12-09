@@ -11,6 +11,7 @@ interface AuthContextType {
   logout: () => Promise<void>;
   loginAsDemoUser: () => Promise<void>;
   markProfileCompleted: (completed?: boolean) => void;
+  syncDisplayName: (fullName: string) => void;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -79,6 +80,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const syncDisplayName = (fullName: string) => {
+    const trimmed = fullName.trim();
+    if (!trimmed) return;
+    setUser((prev) => {
+      if (!prev || prev.name === trimmed) return prev;
+      const updated: User = { ...prev, name: trimmed };
+      try {
+        localStorage.setItem('scholarpath_user', JSON.stringify(updated));
+      } catch {
+        // ignore storage errors
+      }
+      return updated;
+    });
+  };
+
   return (
     <AuthContext.Provider
       value={{
@@ -90,6 +106,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         logout,
         loginAsDemoUser,
         markProfileCompleted,
+        syncDisplayName,
       }}
     >
       {children}

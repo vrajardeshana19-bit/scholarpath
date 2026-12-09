@@ -20,8 +20,88 @@ import {
   AlertCircle,
   Sparkles,
   Loader2,
-  Bookmark
+  Bookmark,
+  CheckCircle2,
+  XCircle
 } from 'lucide-react';
+
+function stripMarkdown(text: string): string {
+  return text
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/\*([^*\n]+)\*/g, '$1')
+    .replace(/__([^_]+)__/g, '$1')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/^\s*#{1,6}\s+/gm, '')
+    .replace(/\*\*/g, '')
+    .trim();
+}
+
+interface ParsedExplanation {
+  verdict: string;
+  criteriaLines: string[];
+  nextStepLines: string[];
+}
+
+function parseExplanationSections(explanation: BackendSchemeExplanation): ParsedExplanation {
+  const cleaned = stripMarkdown(explanation.explanation || '');
+  const lines = cleaned
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  let verdict = '';
+  const criteriaLines: string[] = [];
+  const nextStepLines: string[] = [];
+  let section: 'verdict' | 'criteria' | 'next' = 'verdict';
+
+  for (const line of lines) {
+    const upper = line.toUpperCase();
+    if (upper.startsWith('VERDICT:')) {
+      section = 'verdict';
+      const body = line.slice('VERDICT:'.length).trim();
+      if (body) verdict = body;
+      continue;
+    }
+    if (upper.startsWith('CRITERIA SUMMARY:')) {
+      section = 'criteria';
+      const body = line.slice('CRITERIA SUMMARY:'.length).trim();
+      if (body) criteriaLines.push(body);
+      continue;
+    }
+    if (upper.startsWith('NEXT STEPS:')) {
+      section = 'next';
+      const body = line.slice('NEXT STEPS:'.length).trim();
+      if (body) nextStepLines.push(body);
+      continue;
+    }
+
+    const strippedBullet = line.replace(/^[-•*]\s+/, '').replace(/^\d+\.\s+/, '').trim();
+    if (section === 'criteria') {
+      criteriaLines.push(strippedBullet);
+    } else if (section === 'next') {
+      nextStepLines.push(strippedBullet);
+    } else if (!verdict) {
+      verdict = strippedBullet;
+    } else {
+      criteriaLines.push(strippedBullet);
+    }
+  }
+
+  if (!verdict) {
+    verdict = cleaned || 'Eligibility assessment summary generated from published scheme guidelines.';
+  }
+
+  const fallbackSteps =
+    nextStepLines.length > 0
+      ? nextStepLines
+      : (explanation.details.nextSteps || []).map((s) => stripMarkdown(s));
+
+  return {
+    verdict,
+    criteriaLines,
+    nextStepLines: fallbackSteps,
+  };
+}
 
 export const SchemeDetailPage: React.FC = () => {
   const { slug } = useParams<{ slug: string }>();
@@ -222,31 +302,111 @@ export const SchemeDetailPage: React.FC = () => {
                   <span>Synthesizing plain-language explanation in {selectedLanguage.toUpperCase()}...</span>
                 </div>
               ) : explanation ? (
-                <div className="space-y-4">
-                  <p className="text-xs text-ink/90 leading-relaxed font-medium bg-paper-surface/60 p-3 rounded border border-line">
-                    {explanation.explanation}
-                  </p>
+                (() => {
+                  const parsed = parseExplanationSections(explanation);
+                  const passedReqs = explanation.details.satisfiedRequirements || [];
+                  const missingReqs = [
+                    ...(explanation.details.failedRequirements || []),
+                    ...(explanation.details.missingActionableDocuments || []),
+                    ...(explanation.details.unknownRequirements || []),
+                  ];
+                  const verdictTone =
+                    explanation.state === 'ELIGIBLE'
+                      ? 'bg-green-surface border-green/30 text-ink'
+                      : explanation.state === 'NEARLY_ELIGIBLE'
+                        ? 'bg-gold-surface border-gold/40 text-ink'
+                        : 'bg-paper-surface border-line text-ink';
 
-                  <div className="flex items-center gap-2 text-[10px] text-muted">
-                    <ShieldCheck className="w-3.5 h-3.5 text-green" />
-                    <span>
-                      {explanation.isFallback
-                        ? 'Grounded deterministic explanation (zero LLM hallucinations)'
-                        : 'Gemini AI explanation verified for consistency against pure rule engine'}
-                    </span>
-                  </div>
+                  return (
+                    <div className="space-y-4">
+                      {/* 1. Plain Verdict Callout */}
+                      <div className={`p-3.5 rounded-md border ${verdictTone}`}>
+                        <div className="text-[10px] font-bold uppercase tracking-wider text-muted mb-1">
+                          Verdict
+                        </div>
+                        <p className="text-xs sm:text-sm font-semibold leading-relaxed">
+                          {parsed.verdict}
+                        </p>
+                      </div>
 
-                  {explanation.details.nextSteps && explanation.details.nextSteps.length > 0 && (
-                    <div className="space-y-1.5 pt-1">
-                      <span className="text-xs font-bold text-ink">Actionable Next Steps:</span>
-                      <ul className="space-y-1 text-xs text-muted list-disc list-inside">
-                        {explanation.details.nextSteps.map((step, idx) => (
-                          <li key={idx}>{step}</li>
-                        ))}
-                      </ul>
+                      {/* 2. Key Criteria Summary */}
+                      <div className="space-y-2">
+                        <span className="text-xs font-bold text-ink block">Key Criteria Summary</span>
+                        {(passedReqs.length > 0 || missingReqs.length > 0) ? (
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            <div className="p-3 rounded-md bg-paper-surface border border-line space-y-1.5">
+                              <div className="flex items-center gap-1.5 text-[11px] font-bold text-green">
+                                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                                <span>Passed ({passedReqs.length})</span>
+                              </div>
+                              {passedReqs.length > 0 ? (
+                                <ul className="space-y-1 text-xs text-muted">
+                                  {passedReqs.map((req) => (
+                                    <li key={req.ruleKey} className="leading-snug">
+                                      • {stripMarkdown(req.label)}
+                                    </li>
+                                  ))}
+                                </ul>
+                              ) : (
+                                <p className="text-xs text-muted">No satisfied criteria yet.</p>
+                              )}
+                            </div>
+
+                            <div className="p-3 rounded-md bg-paper-surface border border-line space-y-1.5">
+                              <div className="flex items-center gap-1.5 text-[11px] font-bold text-ink">
+                                <XCircle className="w-3.5 h-3.5 text-gold-hover shrink-0" />
+                                <span>Missing / Attention Needed ({missingReqs.length})</span>
+                              </div>
+                              {missingReqs.length > 0 ? (
+                                <ul className="space-y-1 text-xs text-muted">
+                                  {missingReqs.map((req) => (
+                                    <li key={req.ruleKey} className="leading-snug">
+                                      • {stripMarkdown(req.label)}
+                                    </li>
+                                  ))}
+                                </ul>
+                              ) : (
+                                <p className="text-xs text-green font-medium">All published criteria satisfied.</p>
+                              )}
+                            </div>
+                          </div>
+                        ) : parsed.criteriaLines.length > 0 ? (
+                          <ul className="space-y-1 text-xs text-muted bg-paper-surface p-3 rounded-md border border-line">
+                            {parsed.criteriaLines.map((line, idx) => (
+                              <li key={idx}>• {line}</li>
+                            ))}
+                          </ul>
+                        ) : null}
+                      </div>
+
+                      {/* 3. What You Should Do Next */}
+                      {parsed.nextStepLines.length > 0 && (
+                        <div className="space-y-1.5 pt-1">
+                          <span className="text-xs font-bold text-ink">What You Should Do Next</span>
+                          <ol className="space-y-1.5 text-xs text-ink/90 bg-paper-surface/70 p-3 rounded-md border border-line">
+                            {parsed.nextStepLines.map((step, idx) => (
+                              <li key={idx} className="flex items-start gap-2 leading-relaxed">
+                                <span className="w-4 h-4 rounded-full bg-ink text-paper text-[10px] font-bold flex items-center justify-center shrink-0 mt-0.5">
+                                  {idx + 1}
+                                </span>
+                                <span>{step}</span>
+                              </li>
+                            ))}
+                          </ol>
+                        </div>
+                      )}
+
+                      <div className="flex items-center gap-2 text-[10px] text-muted pt-1">
+                        <ShieldCheck className="w-3.5 h-3.5 text-green shrink-0" />
+                        <span>
+                          {explanation.isFallback
+                            ? 'Grounded deterministic explanation (zero LLM hallucinations)'
+                            : 'Gemini AI explanation verified for consistency against pure rule engine'}
+                        </span>
+                      </div>
                     </div>
-                  )}
-                </div>
+                  );
+                })()
               ) : (
                 <p className="text-xs text-muted">
                   Connect your student profile to view tailored plain-language explanations in English, Kannada, or Hindi.

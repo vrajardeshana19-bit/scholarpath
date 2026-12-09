@@ -84,7 +84,7 @@ export const RegisterPage: React.FC = () => {
             <Input
               label="Full Name"
               type="text"
-              placeholder="e.g. Vraj Ardeshana"
+              placeholder="e.g. Ananya Sharma"
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
               required
@@ -93,7 +93,7 @@ export const RegisterPage: React.FC = () => {
             <Input
               label="Email Address"
               type="email"
-              placeholder="e.g. vraj@scholarpath.in"
+              placeholder="e.g. student@scholarpath.in"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required

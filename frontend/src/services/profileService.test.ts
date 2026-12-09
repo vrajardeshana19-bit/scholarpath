@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { profileService } from './profileService';
+import { authService } from './authService';
 import { apiClient } from './apiClient';
 import { DEFAULT_DEMO_PROFILE } from '../fixtures/defaultDemoProfile';
 import { BackendProfileRecord } from './profileAdapter';
@@ -127,5 +128,12 @@ describe('ProfileService', () => {
     expect(emptyStats.percentage).toBe(0);
     expect(emptyStats.isComplete).toBe(false);
     expect(emptyStats.missingFields.length).toBeGreaterThan(0);
+  });
+
+  it('creates neutral Guest Student visitor sessions with unique per-browser IDs', () => {
+    const guest = authService.getDemoUser();
+    expect(guest.name).toBe('Guest Student');
+    expect(guest.id).toMatch(/^student_/);
+    expect(DEFAULT_DEMO_PROFILE.fullName).toBe('Guest Student');
   });
 });

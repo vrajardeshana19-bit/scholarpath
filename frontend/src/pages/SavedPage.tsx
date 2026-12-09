@@ -76,7 +76,7 @@ export const SavedPage: React.FC = () => {
 
       {isDemoFallback && (
         <div className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-2 text-xs text-amber-900">
-          Offline / Demo mode: saved schemes are stored locally in your browser.
+          Offline mode: saved schemes are stored locally in your browser until backend connection is restored.
         </div>
       )}
 

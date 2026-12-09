@@ -41,18 +41,18 @@ export const HomePage: React.FC = () => {
 
   return (
     <div className="space-y-8">
-      {/* Backend / Demo Mode Status Bar */}
+      {/* Backend Status Bar */}
       <div className="flex items-center justify-between text-xs px-3 py-2 bg-paper-surface border border-line rounded-md">
         <div className="flex items-center gap-2">
           {isDemoMode ? (
             <>
               <WifiOff className="w-3.5 h-3.5 text-gold-hover" />
-              <span className="text-muted font-medium">Demo / Local Evaluation Mode</span>
+              <span className="text-muted font-medium">Offline Mode · Using Local Criteria</span>
             </>
           ) : (
             <>
               <Server className="w-3.5 h-3.5 text-green" />
-              <span className="text-muted font-medium">Connected to Backend API & Rule Engine</span>
+              <span className="text-muted font-medium">Live Engine · Connected to Backend API</span>
             </>
           )}
           {apiError && <span className="text-gold-hover text-[11px]">({apiError})</span>}

@@ -86,7 +86,7 @@ export const LoginPage: React.FC = () => {
             <Input
               label="Email Address"
               type="email"
-              placeholder="e.g. vraj@scholarpath.in"
+              placeholder="e.g. student@scholarpath.in"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
@@ -136,9 +136,9 @@ export const LoginPage: React.FC = () => {
             </Button>
           </form>
 
-          {/* Quick Demo Mode Login Option */}
+          {/* Quick Student Session Option */}
           <div className="mt-6 pt-5 border-t border-line text-center space-y-3">
-            <span className="text-xs text-muted font-medium">Or explore instantly in Demo Mode:</span>
+            <span className="text-xs text-muted font-medium">Or continue with an instant guest session:</span>
             <Button
               type="button"
               fullWidth
@@ -147,11 +147,11 @@ export const LoginPage: React.FC = () => {
               onClick={handleDemoSignIn}
               leftIcon={<Sparkles className="w-4 h-4" />}
             >
-              One-Click Demo Student Sign In
+              Quick Student Session
             </Button>
             <div className="flex items-center justify-center gap-1 text-[11px] text-muted">
               <ShieldCheck className="w-3.5 h-3.5 text-green" />
-              <span>Uses verified local criteria (Academic Year 2026–27)</span>
+              <span>Uses Live Engine (Academic Year 2026–27)</span>
             </div>
           </div>
         </CardContent>

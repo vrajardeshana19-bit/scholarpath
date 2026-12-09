@@ -1,14 +1,14 @@
 import { StudentProfile } from '../types/profile';
 
 export const DEFAULT_DEMO_PROFILE: StudentProfile = {
-  id: 'demo-student-vraj',
-  userId: 'user-vraj-001',
-  fullName: 'Vraj Ardeshana',
+  id: 'student-profile-default',
+  userId: undefined,
+  fullName: 'Guest Student',
   dob: '2005-06-15',
   dateOfBirth: '2005-06-15',
   gender: 'MALE',
-  email: 'vraj.student@example.edu.in',
-  phoneNumber: '+91 98765 43210',
+  email: '',
+  phoneNumber: '',
 
   // Domicile & Location
   domicileState: 'Karnataka',

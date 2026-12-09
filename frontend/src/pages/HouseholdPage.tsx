@@ -3,8 +3,14 @@ import { PageHeader } from '../components/layout/PageHeader';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../components/common/Card';
 import { Users, Plus } from 'lucide-react';
 import { Button } from '../components/common/Button';
+import { useProfile } from '../contexts/ProfileContext';
 
 export const HouseholdPage: React.FC = () => {
+  const { profile, matches } = useProfile();
+  const eligibleCount = matches.filter((m) => m.status === 'ELIGIBLE').length;
+  const displayName = profile.fullName?.trim() || 'Primary Student';
+  const displayDegree = profile.degreeName ? `${profile.degreeName} · ` : '';
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -24,11 +30,11 @@ export const HouseholdPage: React.FC = () => {
               <Users className="w-3.5 h-3.5" />
               <span>Primary Student</span>
             </div>
-            <CardTitle className="text-base mt-1">Vraj (You)</CardTitle>
-            <CardDescription>B.E. Undergraduate · 2 Verified Matches</CardDescription>
+            <CardTitle className="text-base mt-1">{displayName} (You)</CardTitle>
+            <CardDescription>{displayDegree}{eligibleCount} Verified Matches</CardDescription>
           </CardHeader>
           <CardContent className="text-xs text-muted">
-            Sharing household income quota: ₹2,00,000/yr.
+            Sharing household income quota: ₹{profile.annualFamilyIncome.toLocaleString('en-IN')}/yr.
           </CardContent>
         </Card>
       </div>

@@ -2,7 +2,7 @@ import React from 'react';
 import { Outlet, Link } from 'react-router-dom';
 import { Navbar } from './Navbar';
 import { MobileBottomNav } from './MobileBottomNav';
-import { OfflineBanner, DemoModeBanner } from './OfflineBanner';
+import { OfflineBanner } from './OfflineBanner';
 import { Disclaimer } from './Disclaimer';
 
 export const AppShell: React.FC = () => {
@@ -16,9 +16,8 @@ export const AppShell: React.FC = () => {
         Skip to main content
       </a>
 
-      {/* Global Status Banners */}
+      {/* Global Offline Status Banner (shown only when browser is offline) */}
       <OfflineBanner />
-      <DemoModeBanner />
 
       {/* Primary Navigation */}
       <Navbar />
