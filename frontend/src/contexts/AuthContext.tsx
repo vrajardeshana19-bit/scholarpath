@@ -6,10 +6,10 @@ interface AuthContextType {
   user: User | null;
   isAuthenticated: boolean;
   isLoading: boolean;
-  login: (email: string, pass: string) => Promise<void>;
-  register: (name: string, email: string, pass: string) => Promise<void>;
+  login: (email: string, pass: string) => Promise<User>;
+  register: (name: string, email: string, pass: string) => Promise<User>;
   logout: () => Promise<void>;
-  loginAsDemoUser: () => Promise<void>;
+  loginAsDemoUser: () => Promise<User>;
   markProfileCompleted: (completed?: boolean) => void;
   syncDisplayName: (fullName: string) => void;
 }
@@ -21,33 +21,32 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
   useEffect(() => {
-    // Initialize session from localStorage or load default demo user
+    // Restore active session only if user previously signed in / signed up.
+    // Never auto-login first-time visitors with a pre-filled sample account.
     const existing = authService.getCurrentUser();
     if (existing) {
       setUser(existing);
-    } else {
-      // Pre-load demo user for seamless offline hackathon testing
-      const demo = authService.getDemoUser();
-      setUser(demo);
     }
     setIsLoading(false);
   }, []);
 
-  const login = async (email: string, pass: string) => {
+  const login = async (email: string, pass: string): Promise<User> => {
     setIsLoading(true);
     try {
       const loggedUser = await authService.login(email, pass);
       setUser(loggedUser);
+      return loggedUser;
     } finally {
       setIsLoading(false);
     }
   };
 
-  const register = async (name: string, email: string, pass: string) => {
+  const register = async (name: string, email: string, pass: string): Promise<User> => {
     setIsLoading(true);
     try {
       const registeredUser = await authService.register(name, email, pass);
       setUser(registeredUser);
+      return registeredUser;
     } finally {
       setIsLoading(false);
     }
@@ -63,11 +62,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const loginAsDemoUser = async () => {
+  const loginAsDemoUser = async (): Promise<User> => {
     setIsLoading(true);
     try {
       const demo = await authService.loginAsDemoUser();
       setUser(demo);
+      return demo;
     } finally {
       setIsLoading(false);
     }

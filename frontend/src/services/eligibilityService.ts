@@ -669,19 +669,27 @@ export class EligibilityService {
       });
     }
 
-    // Unlock 3: Document Readiness Completion
+    // Unlock 3: Document Readiness Completion (only for schemes with pending/missing documents, not hard demographic failures)
     const hasMissingDocs = (profile.documents || []).some(
       (d) => d.availabilityStatus === 'MISSING' || d.verificationStatus === 'NEEDS_VERIFICATION'
     );
     if (hasMissingDocs) {
-      opportunities.push({
-        id: 'unlock-document-readiness',
-        simulatedActionTitle: 'Complete Certificate Passport Metadata Audit',
-        description: 'Recording reference numbers for pending documents shifts schemes from Needs Verification to Eligible.',
-        newlyEligibleSchemeIds: schemes.map((s) => s.id),
-        potentialTotalBenefitText: 'Full Scheme Portfolio',
-        authorityDisclaimer: MANDATORY_ELIGIBILITY_DISCLAIMER,
-      });
+      const unlockable = schemes
+        .filter((s) => {
+          const res = this.evaluate(profile, s);
+          return res.status === 'NEEDS_VERIFICATION' || res.status === 'NEARLY_ELIGIBLE';
+        })
+        .map((s) => s.id);
+      if (unlockable.length > 0) {
+        opportunities.push({
+          id: 'unlock-document-readiness',
+          simulatedActionTitle: 'Complete Certificate Passport Metadata Audit',
+          description: 'Recording reference numbers for pending documents shifts schemes from Needs Verification to Eligible.',
+          newlyEligibleSchemeIds: unlockable,
+          potentialTotalBenefitText: `${unlockable.length} Scheme${unlockable.length === 1 ? '' : 's'}`,
+          authorityDisclaimer: MANDATORY_ELIGIBILITY_DISCLAIMER,
+        });
+      }
     }
 
     return opportunities;

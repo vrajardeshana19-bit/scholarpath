@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { profileService } from './profileService';
 import { authService } from './authService';
 import { apiClient } from './apiClient';
-import { DEFAULT_DEMO_PROFILE } from '../fixtures/defaultDemoProfile';
+import { DEFAULT_DEMO_PROFILE, createEmptyStudentProfile } from '../fixtures/defaultDemoProfile';
 import { BackendProfileRecord } from './profileAdapter';
 
 // In-memory localStorage mock for node environment
@@ -28,9 +28,13 @@ describe('ProfileService', () => {
     vi.restoreAllMocks();
   });
 
-  it('retrieves default demo profile if storage is empty', () => {
+  it('retrieves an empty initial profile with zero pre-filled sample data if storage is empty', () => {
     const profile = profileService.getProfile();
-    expect(profile.fullName).toBe(DEFAULT_DEMO_PROFILE.fullName);
+    expect(profile.fullName).toBe('');
+    expect(profile.domicileState).toBe('');
+    expect(profile.collegeName).toBe('');
+    expect(profile.annualFamilyIncome).toBe(0);
+    expect(profile.documents).toEqual([]);
   });
 
   it('saves and reads back profile from localStorage', () => {
@@ -130,10 +134,15 @@ describe('ProfileService', () => {
     expect(emptyStats.missingFields.length).toBeGreaterThan(0);
   });
 
-  it('creates neutral Guest Student visitor sessions with unique per-browser IDs', () => {
+  it('creates empty initial profiles with 0% completion and incomplete guest sessions', () => {
+    const emptyInitial = createEmptyStudentProfile('usr-999', '', '');
+    const initialStats = profileService.calculateCompletion(emptyInitial);
+    expect(initialStats.percentage).toBe(0);
+    expect(initialStats.isComplete).toBe(false);
+
     const guest = authService.getDemoUser();
-    expect(guest.name).toBe('Guest Student');
+    expect(guest.name).toBe('Student');
+    expect(guest.profileCompleted).toBe(false);
     expect(guest.id).toMatch(/^student_/);
-    expect(DEFAULT_DEMO_PROFILE.fullName).toBe('Guest Student');
   });
 });

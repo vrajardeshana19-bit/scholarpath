@@ -1,6 +1,6 @@
 import { createBrowserRouter, Navigate } from 'react-router-dom';
 import { AppShell } from '../components/layout/AppShell';
-import { LandingPage } from '../pages/LandingPage';
+import { ProtectedRoute, AuthHomeRedirect } from '../components/auth/ProtectedRoute';
 import { QuickCheckPage } from '../pages/QuickCheckPage';
 import { WizardPage } from '../pages/WizardPage';
 import { HomePage } from '../pages/HomePage';
@@ -27,7 +27,7 @@ export const router = createBrowserRouter([
     children: [
       {
         index: true,
-        element: <LandingPage />,
+        element: <AuthHomeRedirect />,
       },
       {
         path: 'login',
@@ -47,47 +47,91 @@ export const router = createBrowserRouter([
       },
       {
         path: 'wizard',
-        element: <WizardPage />,
+        element: (
+          <ProtectedRoute>
+            <WizardPage />
+          </ProtectedRoute>
+        ),
       },
       {
         path: 'home',
-        element: <HomePage />,
+        element: (
+          <ProtectedRoute>
+            <HomePage />
+          </ProtectedRoute>
+        ),
       },
       {
         path: 'explore',
-        element: <ExplorePage />,
+        element: (
+          <ProtectedRoute>
+            <ExplorePage />
+          </ProtectedRoute>
+        ),
       },
       {
         path: 'schemes/:slug',
-        element: <SchemeDetailPage />,
+        element: (
+          <ProtectedRoute>
+            <SchemeDetailPage />
+          </ProtectedRoute>
+        ),
       },
       {
         path: 'compare',
-        element: <ComparePage />,
+        element: (
+          <ProtectedRoute>
+            <ComparePage />
+          </ProtectedRoute>
+        ),
       },
       {
         path: 'plan',
-        element: <PlanPage />,
+        element: (
+          <ProtectedRoute>
+            <PlanPage />
+          </ProtectedRoute>
+        ),
       },
       {
         path: 'applications',
-        element: <ApplicationsPage />,
+        element: (
+          <ProtectedRoute>
+            <ApplicationsPage />
+          </ProtectedRoute>
+        ),
       },
       {
         path: 'passport',
-        element: <PassportPage />,
+        element: (
+          <ProtectedRoute>
+            <PassportPage />
+          </ProtectedRoute>
+        ),
       },
       {
         path: 'saved',
-        element: <SavedPage />,
+        element: (
+          <ProtectedRoute>
+            <SavedPage />
+          </ProtectedRoute>
+        ),
       },
       {
         path: 'profile',
-        element: <ProfilePage />,
+        element: (
+          <ProtectedRoute>
+            <ProfilePage />
+          </ProtectedRoute>
+        ),
       },
       {
         path: 'household',
-        element: <HouseholdPage />,
+        element: (
+          <ProtectedRoute>
+            <HouseholdPage />
+          </ProtectedRoute>
+        ),
       },
       {
         path: '404',

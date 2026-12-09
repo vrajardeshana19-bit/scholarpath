@@ -1,6 +1,6 @@
 import { StudentProfile } from '../types/profile';
 import { PassportDocument, DocumentType, AvailabilityStatus, VerificationStatus } from '../types/passport';
-import { DEFAULT_DEMO_PROFILE } from '../fixtures/defaultDemoProfile';
+import { createEmptyStudentProfile } from '../fixtures/defaultDemoProfile';
 import { apiClient } from './apiClient';
 import { toBackendProfile, toFrontendProfile, BackendProfileRecord } from './profileAdapter';
 
@@ -42,11 +42,11 @@ export class ProfileService {
       gender: raw.gender || 'PREFER_NOT_TO_SAY',
       email: raw.email || '',
       phoneNumber: raw.phoneNumber || '',
-      domicileState: raw.domicileState || 'Karnataka',
-      currentState: raw.currentState || raw.domicileState || 'Karnataka',
+      domicileState: raw.domicileState || '',
+      currentState: raw.currentState || raw.domicileState || '',
       currentDistrict: raw.currentDistrict || '',
       urbanRural: raw.urbanRural || 'URBAN',
-      socialCategory: raw.socialCategory || 'GENERAL',
+      socialCategory: raw.socialCategory || 'NOT_DISCLOSED',
       subCategory: raw.subCategory || '',
       casteCertificateAvailable: !!raw.casteCertificateAvailable,
       isMinority: !!raw.isMinority,
@@ -62,7 +62,7 @@ export class ProfileService {
       collegeId: raw.collegeId,
       collegeName: raw.collegeName || '',
       university: raw.university || '',
-      collegeState: raw.collegeState || 'Karnataka',
+      collegeState: raw.collegeState || '',
       yearOfStudy: typeof raw.yearOfStudy === 'number' && raw.yearOfStudy > 0 ? raw.yearOfStudy : 1,
       admissionYear: raw.admissionYear,
       academicYear: raw.academicYear || '2026-27',
@@ -76,7 +76,7 @@ export class ProfileService {
       annualFamilyIncome: typeof raw.annualFamilyIncome === 'number' && raw.annualFamilyIncome >= 0 ? raw.annualFamilyIncome : 0,
       hasIncomeCertificate: !!raw.hasIncomeCertificate,
       incomeCertificateValidity: raw.incomeCertificateValidity || '',
-      incomeSource: raw.incomeSource || 'Salaried / Private Service',
+      incomeSource: raw.incomeSource || '',
       familySize: typeof raw.familySize === 'number' ? raw.familySize : 4,
       isSingleParentChild: !!raw.isSingleParentChild,
       isOrphan: !!raw.isOrphan,
@@ -93,56 +93,11 @@ export class ProfileService {
    * Create an initial blank profile for a newly registered user
    */
   public createInitialProfile(userMeta?: { id: string; name: string; email: string }): StudentProfile {
-    return {
-      id: userMeta ? `profile_${userMeta.id}` : `profile_${Date.now()}`,
-      userId: userMeta?.id,
-      fullName: userMeta?.name || '',
-      dob: '',
-      dateOfBirth: '',
-      gender: 'PREFER_NOT_TO_SAY',
-      email: userMeta?.email || '',
-      phoneNumber: '',
-      domicileState: 'Karnataka',
-      currentState: 'Karnataka',
-      currentDistrict: '',
-      urbanRural: 'URBAN',
-      socialCategory: 'GENERAL',
-      subCategory: '',
-      casteCertificateAvailable: false,
-      isMinority: false,
-      isPersonWithDisability: false,
-      educationLevel: 'UNDERGRADUATE',
-      courseName: '',
-      degreeName: '',
-      branch: '',
-      collegeName: '',
-      collegeState: 'Karnataka',
-      yearOfStudy: 1,
-      academicYear: '2026-27',
-      percentageOrCgpa: 0,
-      isCgpa: false,
-      previousYearPassed: true,
-      institutionType: 'AIDED',
-      isCustomInstitution: false,
-      isCustomCourse: false,
-      annualFamilyIncome: 0,
-      hasIncomeCertificate: false,
-      incomeCertificateValidity: '',
-      incomeSource: 'Salaried / Private Service',
-      familySize: 4,
-      isSingleParentChild: false,
-      isOrphan: false,
-      isFirstGenerationLearner: false,
-      isDefenceBackground: false,
-      isGirlChildOnly: false,
-      isHosteller: false,
-      documents: [],
-      updatedAt: new Date().toISOString(),
-    };
+    return createEmptyStudentProfile(userMeta?.id, userMeta?.name || '', userMeta?.email || '');
   }
 
   /**
-   * Load profile from localStorage scoped to user ID, falling back to generic storage or demo profile
+   * Load profile from localStorage scoped to user ID, falling back to an empty initial profile
    */
   public getProfile(userId?: string, userMeta?: { id: string; name: string; email: string }): StudentProfile {
     // 1. Check user-scoped storage key
@@ -156,33 +111,22 @@ export class ProfileService {
       } catch {
         // Fall through
       }
+      return this.createInitialProfile(userMeta || { id: userId, name: '', email: '' });
     }
 
-    // 2. Check generic storage
+    // 2. Check generic storage only when no userId scope is given
     try {
       const genericStored = localStorage.getItem(GENERIC_PROFILE_STORAGE_KEY);
       if (genericStored) {
         const parsed = JSON.parse(genericStored);
-        if (!userId || parsed.userId === userId) {
-          return this.sanitizeProfile(parsed);
-        }
+        return this.sanitizeProfile(parsed);
       }
     } catch {
       // Fall through
     }
 
-    // 3. Starter profile for guest/per-browser visitor sessions or unauthenticated initial load
-    if (!userId || userId.startsWith('student_')) {
-      return {
-        ...DEFAULT_DEMO_PROFILE,
-        userId,
-        fullName: userMeta?.name || DEFAULT_DEMO_PROFILE.fullName,
-        email: userMeta?.email || DEFAULT_DEMO_PROFILE.email,
-      };
-    }
-
-    // 4. Returning initial profile for new registered user
-    return this.createInitialProfile(userMeta || { id: userId, name: '', email: '' });
+    // 3. Clean empty initial profile (zero hardcoded personal/college/income/document values)
+    return this.createInitialProfile(userMeta);
   }
 
   /**
@@ -209,29 +153,22 @@ export class ProfileService {
   }
 
   /**
-   * Reset profile to starter guest profile or initial blank profile
+   * Reset profile to an empty initial profile
    */
   public resetToDefault(userId?: string): StudentProfile {
-    if (userId && !userId.startsWith('student_')) {
-      const initial = this.createInitialProfile({ id: userId, name: '', email: '' });
-      this.saveProfile(initial, userId);
-      return initial;
-    }
-
-    const starter: StudentProfile = {
-      ...DEFAULT_DEMO_PROFILE,
-      userId,
-      updatedAt: new Date().toISOString(),
-    };
-    this.saveProfile(starter, userId);
-    return starter;
+    const initial = this.createInitialProfile(userId ? { id: userId, name: '', email: '' } : undefined);
+    this.saveProfile(initial, userId);
+    return initial;
   }
 
   /**
    * Fetch authenticated user's profile from real backend API: GET /api/v1/profile
    */
-  public async getProfileFromBackend(userId?: string): Promise<StudentProfile> {
-    const cached = this.getProfile(userId);
+  public async getProfileFromBackend(
+    userId?: string,
+    userMeta?: { id: string; name: string; email: string }
+  ): Promise<StudentProfile> {
+    const cached = this.getProfile(userId, userMeta);
     const response = await apiClient.get<{ profile: BackendProfileRecord }>('/profile');
     const backendProfile = response?.profile;
     const isPersisted = Boolean(
@@ -329,7 +266,11 @@ export class ProfileService {
     if (!academicPass) missingFields.push('Academic Details (Level, Institution, Degree, Marks)');
 
     // 4. Financial Details Section
-    const financialPass = typeof profile.annualFamilyIncome === 'number' && profile.annualFamilyIncome >= 0;
+    const financialPass =
+      typeof profile.annualFamilyIncome === 'number' &&
+      (profile.annualFamilyIncome > 0 ||
+        profile.hasIncomeCertificate ||
+        Boolean(profile.incomeSource && profile.incomeSource.trim().length > 0));
     if (!financialPass) missingFields.push('Annual Family Income');
 
     // 5. Residency / Domicile Section

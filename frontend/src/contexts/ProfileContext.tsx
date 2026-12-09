@@ -170,10 +170,24 @@ export const ProfileProvider: React.FC<{ children: React.ReactNode }> = ({ child
     async function initializeProfile() {
       setIsLoading(true);
 
-      // 1. Initial user-scoped local load
+      // 1. If unauthenticated, keep clean empty local profile without firing backend profile/evaluate requests
+      if (!user?.id) {
+        const emptyProfile = profileService.createInitialProfile();
+        if (isMounted) {
+          setProfile(emptyProfile);
+          setMatches([]);
+          setUnlocks([]);
+          setIsDemoMode(false);
+          setApiError(null);
+          setIsLoading(false);
+        }
+        return;
+      }
+
+      // 2. Initial user-scoped local load
       let activeProfile = profileService.getProfile(
-        user?.id,
-        user ? { id: user.id, name: user.name, email: user.email } : undefined
+        user.id,
+        { id: user.id, name: user.name, email: user.email }
       );
 
       if (isMounted) {
@@ -181,10 +195,14 @@ export const ProfileProvider: React.FC<{ children: React.ReactNode }> = ({ child
         evaluateLocally(activeProfile);
       }
 
-      // 2. Remote backend hydration (auto-initializes new users in DB before evaluate)
+      // 3. Remote backend hydration (auto-initializes new users in DB before evaluate)
       let backendReachable = false;
       try {
-        const backendProfile = await profileService.getProfileFromBackend(user?.id);
+        const backendProfile = await profileService.getProfileFromBackend(user.id, {
+          id: user.id,
+          name: user.name,
+          email: user.email,
+        });
         if (isMounted && backendProfile) {
           activeProfile = backendProfile;
           setProfile(backendProfile);
@@ -203,6 +221,10 @@ export const ProfileProvider: React.FC<{ children: React.ReactNode }> = ({ child
       }
 
       if (isMounted) {
+        const stats = profileService.calculateCompletion(activeProfile);
+        if (Boolean(user.profileCompleted) !== stats.isComplete) {
+          markProfileCompleted(stats.isComplete);
+        }
         if (backendReachable) {
           await computeMatches(activeProfile);
         } else {
@@ -217,7 +239,7 @@ export const ProfileProvider: React.FC<{ children: React.ReactNode }> = ({ child
     return () => {
       isMounted = false;
     };
-  }, [user?.id, computeMatches, evaluateLocally]);
+  }, [user?.id, user?.name, user?.email, computeMatches, evaluateLocally]);
 
   // Dynamic completion calculation
   const completionStats = profileService.calculateCompletion(profile);
@@ -230,9 +252,7 @@ export const ProfileProvider: React.FC<{ children: React.ReactNode }> = ({ child
     evaluateLocally(saved);
 
     const stats = profileService.calculateCompletion(saved);
-    if (stats.isComplete) {
-      markProfileCompleted(true);
-    }
+    markProfileCompleted(stats.isComplete);
     if (saved.fullName && saved.fullName !== 'Guest Student') {
       syncDisplayName(saved.fullName);
     }

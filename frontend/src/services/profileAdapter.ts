@@ -168,12 +168,12 @@ export function toBackendCategory(category?: SocialCategory): 'GENERAL' | 'OBC' 
  */
 export function toFrontendCategory(category?: string | null, isMinority?: boolean): SocialCategory {
   if (isMinority) return 'MINORITY';
-  if (!category) return 'GENERAL';
+  if (!category) return 'NOT_DISCLOSED';
   const norm = category.toUpperCase().trim();
-  if (norm === 'OBC' || norm === 'SC' || norm === 'ST' || norm === 'EWS') {
+  if (norm === 'GENERAL' || norm === 'OBC' || norm === 'SC' || norm === 'ST' || norm === 'EWS') {
     return norm;
   }
-  return 'GENERAL';
+  return 'NOT_DISCLOSED';
 }
 
 /**
@@ -257,7 +257,7 @@ export function toFrontendProfile(
     backend.dateOfBirth ||
     (typeof extra.dob === 'string' ? extra.dob : undefined) ||
     fallback?.dob ||
-    '2004-05-15';
+    '';
 
   const isMinority =
     backend.religion === 'MUSLIM' ||
@@ -273,18 +273,18 @@ export function toFrontendProfile(
   );
 
   return {
-    id: backend.id || backend.userId || fallback?.id || 'demo-profile-001',
+    id: backend.id || backend.userId || fallback?.id || `profile_${backend.userId}`,
     userId: backend.userId,
-    fullName: backend.fullName || fallback?.fullName || 'ScholarPath Student',
+    fullName: backend.fullName || fallback?.fullName || '',
     dob,
     dateOfBirth: dob,
     gender: toFrontendGender(backend.gender || fallback?.gender),
     email: (typeof extra.email === 'string' ? extra.email : undefined) || fallback?.email,
     phoneNumber: (typeof extra.phoneNumber === 'string' ? extra.phoneNumber : undefined) || fallback?.phoneNumber,
 
-    domicileState: backend.domicileState || fallback?.domicileState || 'Karnataka',
-    currentState: (typeof extra.currentState === 'string' ? extra.currentState : undefined) || fallback?.currentState,
-    currentDistrict: (typeof extra.currentDistrict === 'string' ? extra.currentDistrict : undefined) || fallback?.currentDistrict || 'Bangalore Urban',
+    domicileState: backend.domicileState || fallback?.domicileState || '',
+    currentState: (typeof extra.currentState === 'string' ? extra.currentState : undefined) || fallback?.currentState || '',
+    currentDistrict: (typeof extra.currentDistrict === 'string' ? extra.currentDistrict : undefined) || fallback?.currentDistrict || '',
     urbanRural: (extra.urbanRural === 'RURAL' || extra.urbanRural === 'URBAN')
       ? extra.urbanRural
       : fallback?.urbanRural || 'URBAN',
@@ -300,32 +300,32 @@ export function toFrontendProfile(
     specialCategory: fallback?.specialCategory,
 
     educationLevel: toFrontendEducationLevel(backend.educationLevel || fallback?.educationLevel),
-    courseName: (typeof extra.courseName === 'string' ? extra.courseName : undefined) || backend.currentCourse || fallback?.courseName || 'Computer Science and Engineering',
-    degreeName: (typeof extra.degreeName === 'string' ? extra.degreeName : undefined) || fallback?.degreeName || 'B.Tech / B.E.',
+    courseName: (typeof extra.courseName === 'string' ? extra.courseName : undefined) || backend.currentCourse || fallback?.courseName || '',
+    degreeName: (typeof extra.degreeName === 'string' ? extra.degreeName : undefined) || fallback?.degreeName || '',
     branch: (typeof extra.branch === 'string' ? extra.branch : undefined) || fallback?.branch,
     collegeId: (typeof extra.collegeId === 'string' ? extra.collegeId : undefined) || fallback?.collegeId,
-    collegeName: backend.instituteName || (typeof extra.collegeName === 'string' ? extra.collegeName : undefined) || fallback?.collegeName || 'National Institute of Technology',
+    collegeName: backend.instituteName || (typeof extra.collegeName === 'string' ? extra.collegeName : undefined) || fallback?.collegeName || '',
     university: (typeof extra.university === 'string' ? extra.university : undefined) || fallback?.university,
-    collegeState: backend.instituteState || fallback?.collegeState || backend.domicileState || 'Karnataka',
-    yearOfStudy: backend.courseYear || fallback?.yearOfStudy || 2,
-    admissionYear: fallback?.admissionYear || 2024,
+    collegeState: backend.instituteState || fallback?.collegeState || backend.domicileState || '',
+    yearOfStudy: backend.courseYear || fallback?.yearOfStudy || 1,
+    admissionYear: fallback?.admissionYear,
     academicYear: fallback?.academicYear || '2026-27',
     percentageOrCgpa:
       typeof extra.percentageOrCgpa === 'number'
         ? extra.percentageOrCgpa
         : typeof backend.academicPercentage === 'number'
           ? backend.academicPercentage
-          : fallback?.percentageOrCgpa || 85.0,
+          : fallback?.percentageOrCgpa ?? 0,
     previousAcademicPercentage: fallback?.previousAcademicPercentage,
     isCgpa: Boolean(extra.isCgpa ?? fallback?.isCgpa),
     previousYearPassed: Boolean(extra.previousYearPassed ?? fallback?.previousYearPassed ?? true),
-    institutionType: fallback?.institutionType || 'GOVERNMENT',
+    institutionType: fallback?.institutionType || 'AIDED',
 
     annualFamilyIncome:
       typeof backend.annualFamilyIncome === 'number'
         ? backend.annualFamilyIncome
-        : fallback?.annualFamilyIncome || 200000,
-    hasIncomeCertificate: Boolean(extra.hasIncomeCertificate ?? fallback?.hasIncomeCertificate ?? true),
+        : fallback?.annualFamilyIncome ?? 0,
+    hasIncomeCertificate: Boolean(extra.hasIncomeCertificate ?? fallback?.hasIncomeCertificate ?? false),
     incomeCertificateValidity: fallback?.incomeCertificateValidity,
     incomeSource: fallback?.incomeSource,
     familySize: fallback?.familySize,

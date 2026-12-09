@@ -22,7 +22,7 @@ import {
 } from 'lucide-react';
 
 export const HomePage: React.FC = () => {
-  const { profile, completionStats, matches, unlocks, isDemoMode, apiError, isSyncing, recalculateEligibility } = useProfile();
+  const { profile, completionStats, isProfileComplete, matches, unlocks, isDemoMode, apiError, isSyncing, recalculateEligibility } = useProfile();
 
   // Ensure scheme catalog is fetched and cached from backend on mount
   useEffect(() => {
@@ -36,8 +36,13 @@ export const HomePage: React.FC = () => {
   const verifyMatches = matches.filter((m) => m.status === 'NEEDS_VERIFICATION');
 
   const displayName = profile.fullName ? profile.fullName.split(' ')[0] : 'Student';
-  const displayDegree = profile.degreeName ? `${profile.degreeName} (${profile.courseName || 'Enrolled'})` : 'Student Degree';
-  const displayState = profile.domicileState || 'Domicile State';
+  const displayDegree = profile.degreeName
+    ? `${profile.degreeName} (${profile.courseName || 'Enrolled'})`
+    : null;
+  const displayState = profile.domicileState || null;
+  const subtitleText = isProfileComplete && displayDegree && displayState
+    ? `Current Profile: ${displayDegree}, ${displayState}, Family Income: ₹${profile.annualFamilyIncome.toLocaleString('en-IN')}/yr.`
+    : 'Complete your 30-second Student Profile to unlock personalized scholarship matches.';
 
   return (
     <div className="space-y-8">
@@ -72,18 +77,46 @@ export const HomePage: React.FC = () => {
       </div>
 
       <PageHeader
-        title={`Welcome back, ${displayName}`}
-        subtitle={`Current Profile: ${displayDegree}, ${displayState}, Family Income: ₹${profile.annualFamilyIncome.toLocaleString('en-IN')}/yr.`}
+        title={`Welcome, ${displayName}`}
+        subtitle={subtitleText}
         action={
           <div className="flex items-center gap-2">
             <Link to="/wizard">
               <Button size="sm" variant="gold" leftIcon={<Sparkles className="w-3.5 h-3.5" />}>
-                Edit Eligibility DNA
+                {isProfileComplete ? 'Edit Eligibility DNA' : 'Complete Student Profile'}
               </Button>
             </Link>
           </div>
         }
       />
+
+      {!isProfileComplete && (
+        <Card variant="accent-gold">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <h2 className="text-sm font-bold text-ink flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-gold-hover shrink-0" />
+                <span>Complete your 30-second Student Profile to unlock personalized scholarship matches</span>
+              </h2>
+              <p className="text-xs text-muted">
+                Enter your domicile state, category, course, marks, and annual family income so the deterministic rule engine can verify every scheme accurately.
+              </p>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <Link to="/wizard">
+                <Button size="sm" variant="primary" rightIcon={<ArrowRight className="w-3.5 h-3.5" />}>
+                  Start Profile Wizard
+                </Button>
+              </Link>
+              <Link to="/profile">
+                <Button size="sm" variant="outline">
+                  Edit Directly
+                </Button>
+              </Link>
+            </div>
+          </div>
+        </Card>
+      )}
 
       {/* Regulatory Notice Banner */}
       <div className="p-3 bg-paper-surface border border-line rounded-lg text-xs text-muted flex items-center gap-2 shadow-subtle">

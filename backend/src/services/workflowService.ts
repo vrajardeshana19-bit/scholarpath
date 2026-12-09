@@ -433,7 +433,37 @@ export function analyzeConflicts(slugs: string[]) {
     throw new ValidationError('Provide at least 2 scheme slugs to check conflicts');
   }
 
-  const schemes = getSchemesBySlugs(slugs);
+  const allSchemes = loadVerifiedSchemes();
+  const byId = new Map(allSchemes.map((s) => [s.id, s]));
+  const schemes: Scheme[] = [];
+  const unknownSlugs: string[] = [];
+
+  for (const slug of slugs) {
+    const found = byId.get(slug);
+    if (found) {
+      schemes.push(found);
+    } else {
+      unknownSlugs.push(slug);
+    }
+  }
+
+  if (schemes.length < 2) {
+    return {
+      pairs: [],
+      bestStack: {
+        selectedSchemeIds: slugs,
+        rejectedSchemeIds: [],
+        incompatiblePairs: [],
+        stackingNotes:
+          unknownSlugs.length > 0
+            ? ['Client-discovered schemes are treated as conflict-neutral until officially audited.']
+            : [],
+        stackingBasis: 'count' as const,
+        totalFinancialBenefit: null
+      }
+    };
+  }
+
   const conflictsGraph = loadConflictsData();
   const today = getTodayIso();
 
@@ -480,10 +510,16 @@ export function analyzeConflicts(slugs: string[]) {
   return {
     pairs,
     bestStack: {
-      selectedSchemeIds: stack.selectedSchemeIds,
+      selectedSchemeIds: [...stack.selectedSchemeIds, ...unknownSlugs],
       rejectedSchemeIds: stack.rejectedSchemeIds,
       incompatiblePairs: stack.incompatiblePairs,
-      stackingNotes: stack.stackingNotes,
+      stackingNotes:
+        unknownSlugs.length > 0
+          ? [
+              ...stack.stackingNotes,
+              'Client-discovered schemes are treated as conflict-neutral until officially audited.'
+            ]
+          : stack.stackingNotes,
       stackingBasis: allAmountsSourced ? 'amount' : 'count',
       totalFinancialBenefit: allAmountsSourced ? stack.totalFinancialBenefit : null
     }

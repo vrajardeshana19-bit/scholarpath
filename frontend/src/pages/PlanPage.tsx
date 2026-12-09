@@ -30,6 +30,7 @@ import {
   PlannerFilterKey,
   calculateDeadlineTimeline,
   diffDaysIso,
+  rollCycleDateIfPast,
   filterPlannerSchemes,
   getOwnedCertKeysFromPassport,
   getPlannerMatchBadge,
@@ -42,7 +43,7 @@ const URGENCY_BADGE_STYLES: Record<PlannerUrgencyStatus, string> = {
   'On Track': 'bg-green-surface text-green border-green/30',
   'Start This Week': 'bg-gold-surface text-ink border-gold/40',
   Urgent: 'bg-amber-100 text-amber-900 border-amber-300',
-  'Deadline Passed': 'bg-red-50 text-red border-red-200',
+  'Next Cycle Prep': 'bg-paper-muted text-ink border-line',
 };
 
 const MATCH_BADGE_STYLES = {
@@ -52,7 +53,7 @@ const MATCH_BADGE_STYLES = {
 };
 
 export const PlanPage: React.FC = () => {
-  const { profile, matches } = useProfile();
+  const { profile, matches, isProfileComplete } = useProfile();
   const todayIso = useMemo(() => new Date().toISOString().slice(0, 10), []);
 
   // Full verified catalog (always initialized with local verified schemes, then hydrated with all 13+ from backend)
@@ -330,6 +331,26 @@ export const PlanPage: React.FC = () => {
         }
       />
 
+      {!isProfileComplete && (
+        <Card variant="accent-gold">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="space-y-0.5">
+              <p className="text-xs font-bold text-ink">
+                Complete your 30-second Student Profile to unlock personalized scholarship matches
+              </p>
+              <p className="text-[11px] text-muted">
+                You can browse all verified schemes below, or complete your profile so matches and document timelines tailor to you.
+              </p>
+            </div>
+            <Link to="/wizard" className="shrink-0">
+              <Button size="sm" variant="primary">
+                Complete Student Profile
+              </Button>
+            </Link>
+          </div>
+        </Card>
+      )}
+
       {statusNotice && (
         <div
           role="status"
@@ -421,7 +442,8 @@ export const PlanPage: React.FC = () => {
                 const isSelected = selectedSlugs.has(scheme.slug);
                 const portalBadge = getVerifiedPortalBadge(scheme);
                 const matchBadge = getPlannerMatchBadge(scheme, matches);
-                const daysLeft = scheme.deadlineDate ? diffDaysIso(scheme.deadlineDate, todayIso) : null;
+                const rolled = scheme.deadlineDate ? rollCycleDateIfPast(scheme.deadlineDate, todayIso) : null;
+                const daysLeft = rolled ? diffDaysIso(rolled.effectiveDate, todayIso) : null;
 
                 return (
                   <Card
@@ -462,11 +484,11 @@ export const PlanPage: React.FC = () => {
                           <span className="inline-flex items-center gap-1">
                             <Calendar className="w-3 h-3" />
                             <span>
-                              {scheme.deadlineDate || 'Check portal'}
-                              {daysLeft !== null &&
-                                (daysLeft >= 0
-                                  ? ` (${daysLeft}d left)`
-                                  : ' (Cycle reference)')}
+                              {rolled
+                                ? rolled.rolledForward
+                                  ? `${rolled.effectiveDate} (Next cycle ref)`
+                                  : `${rolled.effectiveDate}${daysLeft !== null ? ` (${daysLeft}d left)` : ''}`
+                                : 'Check portal'}
                             </span>
                           </span>
                         </div>
@@ -547,7 +569,9 @@ export const PlanPage: React.FC = () => {
                     </div>
 
                     <div className="p-3 rounded-md bg-paper-surface border border-line">
-                      <div className="text-[10px] uppercase font-bold text-muted">Earliest Deadline</div>
+                      <div className="text-[10px] uppercase font-bold text-muted">
+                        {timeline.isNextCycleReference ? 'Next Cycle Reference' : 'Earliest Deadline'}
+                      </div>
                       <div className="text-sm font-bold text-ink mt-0.5 font-mono">
                         {timeline.targetDeadline ?? '—'}
                       </div>

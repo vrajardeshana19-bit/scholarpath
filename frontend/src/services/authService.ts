@@ -3,13 +3,33 @@ import { normalizeBaseUrl } from './apiClient';
 
 const AUTH_STORAGE_KEY = 'scholarpath_user';
 const VISITOR_ID_STORAGE_KEY = 'scholarpath_visitor_id';
+const ACCOUNTS_REGISTRY_KEY = 'scholarpath_accounts_v1';
 
-function generateVisitorId(): string {
+function generateUserId(prefix: string = 'student'): string {
   const randomPart =
     typeof globalThis.crypto?.randomUUID === 'function'
       ? globalThis.crypto.randomUUID().replace(/-/g, '').slice(0, 12)
       : `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
-  return `student_${randomPart}`;
+  return `${prefix}_${randomPart}`;
+}
+
+function readAccountsRegistry(): Record<string, User> {
+  try {
+    const raw = localStorage.getItem(ACCOUNTS_REGISTRY_KEY);
+    return raw ? (JSON.parse(raw) as Record<string, User>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveAccountToRegistry(user: User): void {
+  try {
+    const registry = readAccountsRegistry();
+    registry[user.email.toLowerCase()] = user;
+    localStorage.setItem(ACCOUNTS_REGISTRY_KEY, JSON.stringify(registry));
+  } catch {
+    // ignore storage errors
+  }
 }
 
 export class AuthService {
@@ -23,11 +43,11 @@ export class AuthService {
       if (existingId && existingId.trim().length > 0) {
         return existingId;
       }
-      const newId = generateVisitorId();
+      const newId = generateUserId('student');
       localStorage.setItem(VISITOR_ID_STORAGE_KEY, newId);
       return newId;
     } catch {
-      return generateVisitorId();
+      return generateUserId('student');
     }
   }
   private getApiBaseUrl(): string {
@@ -74,50 +94,54 @@ export class AuthService {
    * Simulate Login
    */
   public async login(email: string, _password: string): Promise<User> {
-    // Artificial latency for realistic UX loading state
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    await new Promise((resolve) => setTimeout(resolve, 300));
 
-    if (!email || !email.includes('@')) {
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail || !cleanEmail.includes('@')) {
       throw new Error('Please enter a valid email address.');
     }
 
-    const user: User = {
-      id: `usr_${Date.now()}`,
-      name: email.split('@')[0].replace('.', ' '),
-      email,
-      profileCompleted: true,
-      createdAt: new Date().toISOString(),
-    };
+    const existingAccount = readAccountsRegistry()[cleanEmail];
+    const user: User = existingAccount
+      ? { ...existingAccount }
+      : {
+          id: generateUserId('usr'),
+          name: cleanEmail.split('@')[0].replace(/[._-]/g, ' '),
+          email: cleanEmail,
+          profileCompleted: false,
+          createdAt: new Date().toISOString(),
+        };
 
     await this.syncBackendSession(user);
-
+    saveAccountToRegistry(user);
     localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(user));
     return user;
   }
 
   /**
-   * Simulate Registration
+   * Create a new student account with an empty initial profile and backend session
    */
   public async register(name: string, email: string, _password: string): Promise<User> {
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    await new Promise((resolve) => setTimeout(resolve, 300));
 
     if (!name || name.trim().length < 2) {
       throw new Error('Please provide your full name.');
     }
-    if (!email || !email.includes('@')) {
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail || !cleanEmail.includes('@')) {
       throw new Error('Please enter a valid email address.');
     }
 
     const newUser: User = {
-      id: `usr_${Date.now()}`,
+      id: generateUserId('usr'),
       name: name.trim(),
-      email: email.trim().toLowerCase(),
+      email: cleanEmail,
       profileCompleted: false, // New users start with incomplete profile onboarding
       createdAt: new Date().toISOString(),
     };
 
     await this.syncBackendSession(newUser);
-
+    saveAccountToRegistry(newUser);
     localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(newUser));
     return newUser;
   }
@@ -141,12 +165,13 @@ export class AuthService {
       profileCompleted: completed,
     };
 
+    saveAccountToRegistry(updated);
     localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(updated));
     return updated;
   }
 
   /**
-   * Get or create an isolated per-browser guest student session for instant use.
+   * Get or create an isolated per-browser guest student session with profileCompleted: false.
    */
   public getDemoUser(): User {
     const existing = this.getCurrentUser();
@@ -155,14 +180,16 @@ export class AuthService {
     }
 
     const visitorId = this.getOrCreateVisitorId();
-    const guestUser: User = {
+    const existingGuest = readAccountsRegistry()[`${visitorId}@scholarpath.local`];
+    const guestUser: User = existingGuest ?? {
       id: visitorId,
-      name: 'Guest Student',
+      name: 'Student',
       email: `${visitorId}@scholarpath.local`,
-      profileCompleted: true,
+      profileCompleted: false,
       createdAt: new Date().toISOString(),
     };
     try {
+      saveAccountToRegistry(guestUser);
       localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(guestUser));
     } catch {
       // Ignore storage quota errors

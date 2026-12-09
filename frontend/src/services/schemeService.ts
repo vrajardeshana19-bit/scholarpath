@@ -228,6 +228,12 @@ export class SchemeService {
    * Fetch single scheme details by slug from real backend: GET /api/v1/schemes/:slug
    */
   public async fetchSchemeBySlug(slug: string): Promise<Scheme> {
+    const discovered = this.getPersistedDiscoveredSchemes().find((s) => s.slug === slug);
+    if (discovered) {
+      this.cacheSchemes([discovered]);
+      return discovered;
+    }
+
     try {
       const response = await apiClient.get<{ scheme: BackendSchemeRecord }>(`/schemes/${encodeURIComponent(slug)}`);
       const mapped = toFrontendScheme(response.scheme);
@@ -237,7 +243,6 @@ export class SchemeService {
       // Check local cache if backend is unavailable or not found
       const local = this.getSchemeByIdOrSlug(slug);
       if (local) {
-        // If local exists, return with warning or re-throw based on context
         return local;
       }
       throw err;

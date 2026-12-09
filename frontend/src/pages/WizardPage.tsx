@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useProfile } from '../contexts/ProfileContext';
 import { StudentProfile, EducationLevel, SocialCategory } from '../types/profile';
@@ -49,6 +49,20 @@ export const WizardPage: React.FC = () => {
   const [formData, setFormData] = useState<StudentProfile>(() => ({ ...profile }));
   const [stepErrors, setStepErrors] = useState<Record<string, string>>({});
   const [saveLaterToast, setSaveLaterToast] = useState(false);
+
+  // Sync newly loaded userId / name if ProfileContext finishes hydrating after mount
+  useEffect(() => {
+    setFormData((prev) => {
+      if (prev.userId === profile.userId && prev.fullName) return prev;
+      return {
+        ...profile,
+        ...prev,
+        userId: profile.userId || prev.userId,
+        fullName: prev.fullName || profile.fullName,
+        email: prev.email || profile.email,
+      };
+    });
+  }, [profile.userId, profile.fullName, profile.email, profile]);
 
   // Manual entry toggle states
   const [isManualCollege, setIsManualCollege] = useState<boolean>(!!formData.isCustomInstitution);
@@ -232,9 +246,9 @@ export const WizardPage: React.FC = () => {
     }, 1200);
   };
 
-  const handleFinishWizard = () => {
+  const handleFinishWizard = async () => {
     if (validateCurrentStep()) {
-      updateProfile(formData);
+      await updateProfile(formData);
       navigate('/home');
     }
   };
@@ -407,6 +421,7 @@ export const WizardPage: React.FC = () => {
               <Select
                 label="Social Category"
                 options={[
+                  { value: 'NOT_DISCLOSED', label: 'Select your social category...' },
                   { value: 'GENERAL', label: 'General / Unreserved' },
                   { value: 'OBC', label: 'OBC (Other Backward Classes)' },
                   { value: 'SC', label: 'SC (Scheduled Caste)' },
@@ -812,7 +827,7 @@ export const WizardPage: React.FC = () => {
             <CardContent className="space-y-4">
               <Select
                 label="State of Permanent Domicile"
-                options={stateOptions}
+                options={[{ value: '', label: 'Select domicile state...' }, ...stateOptions]}
                 value={formData.domicileState}
                 onChange={(e) => handleInputChange('domicileState', e.target.value)}
                 required
@@ -823,7 +838,7 @@ export const WizardPage: React.FC = () => {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <Select
                   label="Current State of Residence"
-                  options={stateOptions}
+                  options={[{ value: '', label: 'Select state...' }, ...stateOptions]}
                   value={formData.currentState || formData.domicileState}
                   onChange={(e) => handleInputChange('currentState', e.target.value)}
                 />
@@ -831,7 +846,7 @@ export const WizardPage: React.FC = () => {
                 {formData.domicileState === 'Karnataka' ? (
                   <Select
                     label="District"
-                    options={districtOptions}
+                    options={[{ value: '', label: 'Select district...' }, ...districtOptions]}
                     value={formData.currentDistrict}
                     onChange={(e) => handleInputChange('currentDistrict', e.target.value)}
                     required
@@ -1143,7 +1158,7 @@ export const WizardPage: React.FC = () => {
                 type="button"
                 variant="gold"
                 size="lg"
-                onClick={handleFinishWizard}
+                onClick={() => void handleFinishWizard()}
                 leftIcon={<Sparkles className="w-4 h-4" />}
                 rightIcon={<Check className="w-4 h-4" />}
                 className="w-full sm:w-auto min-h-[44px]"

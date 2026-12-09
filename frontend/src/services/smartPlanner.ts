@@ -26,7 +26,7 @@ export type PlannerUrgencyStatus =
   | 'On Track'
   | 'Start This Week'
   | 'Urgent'
-  | 'Deadline Passed';
+  | 'Next Cycle Prep';
 
 export type PlannerFilterKey =
   | 'ALL'
@@ -51,6 +51,7 @@ export interface DeadlineCalculationResult {
   maxLeadDays: number;
   neededCertificates: PlannerCertificateDef[];
   urgencyStatus: PlannerUrgencyStatus;
+  isNextCycleReference: boolean;
   milestones: TimelineMilestone[];
 }
 
@@ -92,6 +93,27 @@ export function diffDaysIso(targetIso: string, baseIso: string): number | null {
   const baseMs = Date.parse(`${baseIso}T00:00:00Z`);
   if (Number.isNaN(targetMs) || Number.isNaN(baseMs)) return null;
   return Math.round((targetMs - baseMs) / 86_400_000);
+}
+
+export function rollCycleDateIfPast(
+  isoDate: string,
+  todayIso: string
+): { effectiveDate: string; rolledForward: boolean } {
+  const diff = diffDaysIso(isoDate, todayIso);
+  if (diff === null || diff >= 0) {
+    return { effectiveDate: isoDate, rolledForward: false };
+  }
+  const [yearStr, month, day] = isoDate.split('-');
+  let year = Number(yearStr);
+  if (!Number.isFinite(year) || !month || !day) {
+    return { effectiveDate: isoDate, rolledForward: false };
+  }
+  let candidate = `${year + 1}-${month}-${day}`;
+  while ((diffDaysIso(candidate, todayIso) ?? 0) < 0 && year < 2035) {
+    year += 1;
+    candidate = `${year + 1}-${month}-${day}`;
+  }
+  return { effectiveDate: candidate, rolledForward: true };
 }
 
 /**
@@ -224,15 +246,19 @@ export function calculateDeadlineTimeline(params: {
       maxLeadDays: 0,
       neededCertificates: [],
       urgencyStatus: 'On Track',
+      isNextCycleReference: false,
       milestones: [],
     };
   }
 
-  const validDeadlines = schemes
+  const rawDeadlines = schemes
     .map((s) => s.deadlineDate?.slice(0, 10))
-    .filter((d): d is string => Boolean(d && /^\d{4}-\d{2}-\d{2}$/.test(d)))
-    .sort();
-  const targetDeadline = validDeadlines[0] ?? null;
+    .filter((d): d is string => Boolean(d && /^\d{4}-\d{2}-\d{2}$/.test(d)));
+  const rolledEntries = rawDeadlines.map((d) => rollCycleDateIfPast(d, todayIso));
+  rolledEntries.sort((a, b) => a.effectiveDate.localeCompare(b.effectiveDate));
+  const earliestEntry = rolledEntries[0] ?? null;
+  const targetDeadline = earliestEntry?.effectiveDate ?? null;
+  const isNextCycleReference = rolledEntries.some((entry) => entry.rolledForward);
 
   const estimatedTotalBenefit = schemes.reduce(
     (sum, s) => sum + (Number.isFinite(s.maxBenefitAmount) ? s.maxBenefitAmount : 0),
@@ -270,6 +296,7 @@ export function calculateDeadlineTimeline(params: {
       maxLeadDays,
       neededCertificates,
       urgencyStatus: 'On Track',
+      isNextCycleReference: false,
       milestones: [],
     };
   }
@@ -280,8 +307,8 @@ export function calculateDeadlineTimeline(params: {
   const daysUntilStart = diffDaysIso(recommendedStartDate, todayIso) ?? 0;
 
   let urgencyStatus: PlannerUrgencyStatus = 'On Track';
-  if (daysRemaining !== null && daysRemaining < 0) {
-    urgencyStatus = 'Deadline Passed';
+  if (isNextCycleReference) {
+    urgencyStatus = 'Next Cycle Prep';
   } else if (daysUntilStart <= 3) {
     urgencyStatus = 'Urgent';
   } else if (daysUntilStart <= 10) {
@@ -299,14 +326,21 @@ export function calculateDeadlineTimeline(params: {
     });
   }
 
-  for (const scheme of [...schemes].sort((a, b) => (a.deadlineDate || '').localeCompare(b.deadlineDate || ''))) {
-    const schemeDeadline = scheme.deadlineDate?.slice(0, 10);
-    if (!schemeDeadline) continue;
-    const submitDate = addDaysIso(schemeDeadline, -bufferDays);
+  const sortedSchemes = [...schemes]
+    .map((s) => {
+      const raw = s.deadlineDate?.slice(0, 10);
+      const effective = raw ? rollCycleDateIfPast(raw, todayIso).effectiveDate : '';
+      return { scheme: s, effective };
+    })
+    .filter((item) => Boolean(item.effective))
+    .sort((a, b) => a.effective.localeCompare(b.effective));
+
+  for (const { scheme, effective } of sortedSchemes) {
+    const submitDate = addDaysIso(effective, -bufferDays);
     milestones.push({
       date: submitDate,
       title: `Submit ${scheme.name}`,
-      detail: `Safe submission (${bufferDays}-day buffer before ${schemeDeadline} deadline).`,
+      detail: `Safe submission (${bufferDays}-day buffer before ${effective} deadline).`,
       type: 'submit',
     });
   }
@@ -322,6 +356,7 @@ export function calculateDeadlineTimeline(params: {
     maxLeadDays,
     neededCertificates,
     urgencyStatus,
+    isNextCycleReference,
     milestones,
   };
 }

@@ -167,5 +167,13 @@ describe('Workflow Endpoints (/quick-check, /compare, /preflight/:slug, /conflic
       const res = await request(app).get('/conflicts?slugs=nsp-central-sector-ug');
       expect(res.status).toBe(400);
     });
+
+    it('gracefully handles client-discovered slugs alongside verified schemes without returning 404', async () => {
+      const res = await request(app).get(
+        '/api/v1/conflicts?slugs=nsp-central-sector-ug,aicte-swanath-2026,karnataka-ssp-post-matric'
+      );
+      expect(res.status).toBe(200);
+      expect(res.body.bestStack.selectedSchemeIds).toContain('aicte-swanath-2026');
+    });
   });
 });

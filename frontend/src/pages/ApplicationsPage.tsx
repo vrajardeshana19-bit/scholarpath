@@ -5,28 +5,39 @@ import { Card, CardContent, CardHeader, CardTitle } from '../components/common/C
 import { Button } from '../components/common/Button';
 import { ClipboardList, Copy, Check } from 'lucide-react';
 import { workflowService, ApplicationItem, ApplicationStage } from '../services/workflowService';
+import { schemeService } from '../services/schemeService';
+import { Scheme } from '../types/scheme';
 
 const STAGES: ApplicationStage[] = [
   'Submitted',
   'Institute verification',
   'District/State verification',
   'Sanction',
-  'Payment'
+  'Payment',
 ];
 
 export const ApplicationsPage: React.FC = () => {
   const [applications, setApplications] = useState<ApplicationItem[]>([]);
+  const [catalogSchemes, setCatalogSchemes] = useState<Scheme[]>(() => schemeService.getAllSchemes());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [newSlug, setNewSlug] = useState('');
+  const [selectedSlug, setSelectedSlug] = useState('');
   const [copiedSlug, setCopiedSlug] = useState<string | null>(null);
 
   const loadApps = async () => {
     setLoading(true);
     setError(null);
     try {
-      const res = await workflowService.getApplications();
-      setApplications(res.applications);
+      const [appsRes, schemesRes] = await Promise.all([
+        workflowService.getApplications(),
+        schemeService.listSchemes(50).catch(() => null),
+      ]);
+      setApplications(appsRes.applications);
+      const schemes = schemesRes?.schemes?.length ? schemesRes.schemes : schemeService.getAllSchemes();
+      setCatalogSchemes(schemes);
+      if (schemes.length > 0) {
+        setSelectedSlug((prev) => prev || schemes[0].slug);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load applications');
     } finally {
@@ -38,14 +49,16 @@ export const ApplicationsPage: React.FC = () => {
     void loadApps();
   }, []);
 
+  const titleForSlug = (slug: string) =>
+    catalogSchemes.find((s) => s.slug === slug)?.name || slug;
+
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newSlug.trim()) return;
+    if (!selectedSlug.trim()) return;
     setError(null);
     try {
-      const created = await workflowService.updateApplication(newSlug.trim(), 'Submitted', 'Application logged');
+      const created = await workflowService.updateApplication(selectedSlug.trim(), 'Submitted', 'Application logged');
       setApplications((prev) => [created, ...prev.filter((a) => a.schemeSlug !== created.schemeSlug)]);
-      setNewSlug('');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to add application');
     }
@@ -69,7 +82,8 @@ export const ApplicationsPage: React.FC = () => {
   };
 
   const copyStuckMessage = (slug: string, stage: string) => {
-    const msg = `Respected Sir/Madam, my scholarship application for ${slug} has been at the "${stage}" stage. Could you kindly share if any additional verification or document is pending from my end? Thank you.`;
+    const schemeTitle = titleForSlug(slug);
+    const msg = `Respected Sir/Madam, my scholarship application for ${schemeTitle} has been at the "${stage}" stage. Could you kindly share if any additional verification or document is pending from my end? Thank you.`;
     void navigator.clipboard?.writeText(msg);
     setCopiedSlug(slug);
     setTimeout(() => setCopiedSlug(null), 2000);
@@ -83,18 +97,22 @@ export const ApplicationsPage: React.FC = () => {
       />
 
       <form onSubmit={(e) => void handleAdd(e)} className="flex flex-wrap gap-2">
-        <label htmlFor="new-app-slug" className="sr-only">
-          Scheme slug
+        <label htmlFor="new-app-scheme" className="sr-only">
+          Select scholarship to track
         </label>
-        <input
-          id="new-app-slug"
-          type="text"
-          value={newSlug}
-          onChange={(e) => setNewSlug(e.target.value)}
-          placeholder="Enter scheme slug (e.g. karnataka-ssp-post-matric)"
-          className="flex-1 min-w-[240px] rounded-md border border-line bg-white px-3 py-2 text-sm"
-        />
-        <Button type="submit" size="md" variant="primary">
+        <select
+          id="new-app-scheme"
+          value={selectedSlug}
+          onChange={(e) => setSelectedSlug(e.target.value)}
+          className="flex-1 min-w-[240px] rounded-md border border-line bg-white px-3 py-2 text-sm min-h-[44px]"
+        >
+          {catalogSchemes.map((scheme) => (
+            <option key={scheme.slug} value={scheme.slug}>
+              {scheme.name} ({scheme.officialSource})
+            </option>
+          ))}
+        </select>
+        <Button type="submit" size="md" variant="primary" disabled={!selectedSlug}>
           Track Application
         </Button>
       </form>
@@ -111,25 +129,25 @@ export const ApplicationsPage: React.FC = () => {
         <EmptyState
           icon={<ClipboardList className="w-6 h-6" />}
           title="No active tracked applications"
-          description="Once you initiate an application on an official portal (NSP, SSP, etc.), log its scheme slug above to track stages."
+          description="Once you initiate an application on an official portal (NSP, SSP, etc.), select the scholarship above to track its progress."
         />
       ) : (
         <div className="space-y-4">
           {applications.map((app) => (
             <Card key={app.schemeSlug}>
-              <CardHeader className="flex flex-row items-center justify-between gap-4">
+              <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
-                  <CardTitle className="text-base">{app.schemeSlug}</CardTitle>
+                  <CardTitle className="text-base">{titleForSlug(app.schemeSlug)}</CardTitle>
                   <p className="text-xs text-muted mt-1">
                     Current stage: <strong>{app.stage}</strong> · {app.daysInStage} day(s) in stage
                     {app.isStuck ? ' · Exceeded expected window' : ''}
                   </p>
                 </div>
                 <select
-                  aria-label={`Stage for ${app.schemeSlug}`}
+                  aria-label={`Stage for ${titleForSlug(app.schemeSlug)}`}
                   value={app.stage}
                   onChange={(e) => void handleStageChange(app, e.target.value as ApplicationStage)}
-                  className="rounded-md border border-line bg-white px-3 py-1.5 text-sm"
+                  className="rounded-md border border-line bg-white px-3 py-1.5 text-sm min-h-[40px]"
                 >
                   {STAGES.map((s) => (
                     <option key={s} value={s}>
@@ -138,38 +156,32 @@ export const ApplicationsPage: React.FC = () => {
                   ))}
                 </select>
               </CardHeader>
-              <CardContent className="space-y-3">
-                <div className="flex flex-wrap gap-2">
-                  {STAGES.map((s, idx) => {
-                    const active = STAGES.indexOf(app.stage) >= idx;
-                    return (
-                      <span
-                        key={s}
-                        className={`rounded px-2 py-1 text-xs font-medium ${
-                          active ? 'bg-emerald-100 text-emerald-900' : 'bg-slate-100 text-slate-600'
-                        }`}
-                      >
-                        {idx + 1}. {s}
-                      </span>
-                    );
-                  })}
-                </div>
-                <div className="rounded-md border border-line bg-slate-50 p-3 text-xs">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-ink">What if it is stuck?</span>
-                    <button
-                      type="button"
-                      onClick={() => copyStuckMessage(app.schemeSlug, app.stage)}
-                      className="inline-flex items-center gap-1 rounded border border-line bg-white px-2 py-1 text-xs hover:bg-slate-100"
-                    >
-                      {copiedSlug === app.schemeSlug ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
-                      {copiedSlug === app.schemeSlug ? 'Copied' : 'Copy polite follow-up'}
-                    </button>
-                  </div>
-                  <p className="text-muted mt-1">
-                    Contact your institute nodal officer or portal helpdesk with your application ID if there is no movement.
+              <CardContent className="space-y-3 text-xs">
+                {app.notes && (
+                  <p className="text-muted">
+                    <strong className="text-ink">Latest note:</strong> {app.notes}
                   </p>
-                </div>
+                )}
+
+                {app.stage !== 'Payment' && (
+                  <button
+                    type="button"
+                    onClick={() => copyStuckMessage(app.schemeSlug, app.stage)}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-line px-3 py-1.5 text-xs font-medium hover:bg-paper-muted min-h-[36px]"
+                  >
+                    {copiedSlug === app.schemeSlug ? (
+                      <>
+                        <Check className="w-3.5 h-3.5 text-green" />
+                        Copied Follow-Up Message
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5" />
+                        Copy Institute Follow-Up Template
+                      </>
+                    )}
+                  </button>
+                )}
               </CardContent>
             </Card>
           ))}

@@ -103,9 +103,119 @@ function parseExplanationSections(explanation: BackendSchemeExplanation): Parsed
   };
 }
 
+const SECTION_LABELS: Record<
+  'en' | 'hi' | 'kn',
+  { verdict: string; criteria: string; passed: string; missing: string; nextSteps: string }
+> = {
+  en: {
+    verdict: 'Verdict',
+    criteria: 'Key Criteria Summary',
+    passed: 'Passed',
+    missing: 'Missing / Attention Needed',
+    nextSteps: 'What You Should Do Next',
+  },
+  hi: {
+    verdict: 'पात्रता सारांश',
+    criteria: 'मुख्य मानदंड सारांश',
+    passed: 'पूरे मानदंड',
+    missing: 'अधूरे / असंगत मानदंड',
+    nextSteps: 'अगले कदम',
+  },
+  kn: {
+    verdict: 'ಅರ್ಹತೆ ತೀರ್ಪು',
+    criteria: 'ಪ್ರಮುಖ ಮಾನದಂಡಗಳು',
+    passed: 'ಪೂರೈಸಿದ ಮಾನದಂಡಗಳು',
+    missing: 'ಬಾಕಿ / ಹೊಂದಿಕೆಯಾಗದ ಮಾನದಂಡಗಳು',
+    nextSteps: 'ಮುಂದಿನ ಕ್ರಮಗಳು',
+  },
+};
+
+function buildLocalDiscoveredExplanation(
+  scheme: Scheme,
+  localMatch: ReturnType<typeof eligibilityService.evaluate>,
+  lang: 'en' | 'hi' | 'kn'
+): BackendSchemeExplanation {
+  const verdict =
+    lang === 'hi'
+      ? localMatch.status === 'ELIGIBLE'
+        ? `आप ${scheme.name} की प्रारंभिक पात्रता शर्तों को पूरा करते हैं (अंतिम तिथि: ${scheme.deadlineDate})।`
+        : `आपकी प्रोफ़ाइल और दस्तावेज़ों के आधार पर ${scheme.name} के लिए कुछ शर्तें या दस्तावेज़ पूरे करने आवश्यक हैं।`
+      : lang === 'kn'
+        ? localMatch.status === 'ELIGIBLE'
+          ? `ನೀವು ${scheme.name} ಯೋಜನೆಯ ಪ್ರಾಥಮಿಕ ಅರ್ಹತಾ ಶರತ್ತುಗಳನ್ನು ಪೂರೈಸುತ್ತೀರಿ (ಕೊನೆಯ ದಿನಾಂಕ: ${scheme.deadlineDate}).`
+          : `ನಿಮ್ಮ ಪ್ರೊಫೈಲ್ ಆಧಾರದ ಮೇಲೆ ${scheme.name} ಯೋಜನೆಗೆ ಕೆಲವು ಮಾನದಂಡಗಳು ಅಥವಾ ದಾಖಲೆಗಳು ಬಾಕಿ ಇವೆ.`
+        : localMatch.ruleTrace.overallReason;
+
+  const passedCount = localMatch.ruleTrace.clauses.filter((c) => c.result === 'PASS').length;
+  const issueCount = localMatch.ruleTrace.clauses.filter((c) => c.result !== 'PASS').length;
+  const criteriaSummary =
+    lang === 'hi'
+      ? [
+          `पूरे मानदंड: ${passedCount} प्रकाशित शर्तें आपकी प्रोफ़ाइल से मेल खाती हैं।`,
+          `अधूरे मानदंड: ${issueCount > 0 ? `${issueCount} शर्तों या दस्तावेज़ों पर ध्यान आवश्यक है।` : 'कोई नहीं।'}`,
+        ]
+      : lang === 'kn'
+        ? [
+            `ಪೂರೈಸಿದ ಮಾನದಂಡಗಳು: ${passedCount} ಪ್ರಕಟಿತ ನಿಯಮಗಳು ನಿಮ್ಮ ಪ್ರೊಫೈಲ್‌ಗೆ ಹೊಂದಿಕೆಯಾಗುತ್ತವೆ.`,
+            `ಬಾಕಿ ಮಾನದಂಡಗಳು: ${issueCount > 0 ? `${issueCount} ನಿಯಮಗಳು ಅಥವಾ ದಾಖಲೆಗಳಿಗೆ ಗಮನ ಅಗತ್ಯವಿದೆ.` : 'ಯಾವುದೂ ಇಲ್ಲ.'}`,
+          ]
+        : [];
+
+  const nextSteps =
+    lang === 'hi'
+      ? [
+          `आधिकारिक पोर्टल (${scheme.officialUrl}) पर अंतिम दिशानिर्देश और दस्तावेज़ सूची जाँचें।`,
+          `${scheme.deadlineDate} से पहले अपने सर्टिफिकेट तैयार रखें और ऑनलाइन आवेदन करें।`,
+        ]
+      : lang === 'kn'
+        ? [
+            `ಅಧಿಕೃತ ಪೋರ್ಟಲ್ (${scheme.officialUrl}) ನಲ್ಲಿ ಅಂತಿಮ ಮಾರ್ಗಸೂಚಿಗಳನ್ನು ಪರಿಶೀಲಿಸಿ.`,
+            `${scheme.deadlineDate} ರೊಳಗೆ ಅಗತ್ಯ ಪ್ರಮಾಣಪತ್ರಗಳೊಂದಿಗೆ ಆನ್‌ಲೈನ್ ಅರ್ಜಿ ಸಲ್ಲಿಸಿ.`,
+          ]
+        : [
+            `Review complete eligibility notifications at ${scheme.officialUrl}.`,
+            `Prepare your supporting certificates and submit before ${scheme.deadlineDate}.`,
+          ];
+
+  const mappedSatisfied = localMatch.ruleTrace.clauses
+    .filter((c) => c.result === 'PASS')
+    .map((c, idx) => ({ ruleKey: `local-pass-${idx}`, label: c.clauseName }));
+  const mappedFailed = localMatch.ruleTrace.clauses
+    .filter((c) => c.result === 'FAIL')
+    .map((c, idx) => ({ ruleKey: `local-fail-${idx}`, label: c.clauseName }));
+  const mappedUnknown = localMatch.ruleTrace.clauses
+    .filter((c) => c.result === 'NEEDS_VERIFICATION')
+    .map((c, idx) => ({ ruleKey: `local-unk-${idx}`, label: c.clauseName }));
+
+  return {
+    schemeId: scheme.slug,
+    schemeTitle: scheme.name,
+    state: localMatch.status,
+    isEligible: localMatch.status === 'ELIGIBLE',
+    explanation: [
+      `VERDICT: ${verdict}`,
+      ...(criteriaSummary.length > 0 ? ['CRITERIA SUMMARY:', ...criteriaSummary.map((l) => `- ${l}`)] : []),
+      'NEXT STEPS:',
+      ...nextSteps.map((s) => `- ${s}`),
+    ].join('\n'),
+    isFallback: true,
+    language: lang,
+    financialBenefit: scheme.maxBenefitAmount || 0,
+    deadline: scheme.deadlineDate,
+    officialUrl: scheme.officialUrl,
+    details: {
+      satisfiedRequirements: mappedSatisfied,
+      failedRequirements: mappedFailed,
+      unknownRequirements: mappedUnknown,
+      missingActionableDocuments: [],
+      nextSteps,
+    },
+  };
+}
+
 export const SchemeDetailPage: React.FC = () => {
   const { slug } = useParams<{ slug: string }>();
-  const { matches } = useProfile();
+  const { matches, profile, isLoading: isLoadingProfile } = useProfile();
 
   const [scheme, setScheme] = useState<Scheme | null>(null);
   const [explanation, setExplanation] = useState<BackendSchemeExplanation | null>(null);
@@ -138,11 +248,21 @@ export const SchemeDetailPage: React.FC = () => {
     }
   }, [slug]);
 
-  // 2. Load AI Plain-Language Explanation
-  const loadExplanation = useCallback(async (lang: 'en' | 'kn' | 'hi') => {
+  // 2. Load AI Plain-Language Explanation (wait for ProfileContext hydration so backend profile exists)
+  const loadExplanation = useCallback(async (lang: 'en' | 'kn' | 'hi', targetScheme: Scheme) => {
     if (!slug) return;
-    setIsLoadingExplanation(true);
 
+    const isClientDiscovered = schemeService
+      .getPersistedDiscoveredSchemes()
+      .some((item) => item.slug === slug);
+
+    if (isClientDiscovered) {
+      const localMatch = eligibilityService.evaluate(profile, targetScheme);
+      setExplanation(buildLocalDiscoveredExplanation(targetScheme, localMatch, lang));
+      return;
+    }
+
+    setIsLoadingExplanation(true);
     try {
       const result = await eligibilityService.explainWithBackend({
         schemeSlug: slug,
@@ -153,11 +273,13 @@ export const SchemeDetailPage: React.FC = () => {
         setExplanation(result as BackendSchemeExplanation);
       }
     } catch {
-      // Explanation API unavailable: non-fatal, deterministic receipt continues with engine data
+      // Explanation API unavailable: synthesize clean local deterministic explanation
+      const localMatch = eligibilityService.evaluate(profile, targetScheme);
+      setExplanation(buildLocalDiscoveredExplanation(targetScheme, localMatch, lang));
     } finally {
       setIsLoadingExplanation(false);
     }
-  }, [slug]);
+  }, [slug, profile]);
 
   useEffect(() => {
     loadScheme();
@@ -189,10 +311,10 @@ export const SchemeDetailPage: React.FC = () => {
   };
 
   useEffect(() => {
-    if (scheme) {
-      loadExplanation(selectedLanguage);
+    if (scheme && !isLoadingProfile) {
+      void loadExplanation(selectedLanguage, scheme);
     }
-  }, [scheme, selectedLanguage, loadExplanation]);
+  }, [scheme, isLoadingProfile, selectedLanguage, loadExplanation]);
 
   if (isLoadingScheme) {
     return (
@@ -220,7 +342,8 @@ export const SchemeDetailPage: React.FC = () => {
     );
   }
 
-  const match = matches.find((m) => m.schemeId === scheme.id || m.schemeId === slug);
+  const contextMatch = matches.find((m) => m.schemeId === scheme.id || m.schemeId === slug);
+  const match = contextMatch ?? eligibilityService.evaluate(profile, scheme);
   const status = match?.status || 'NEEDS_VERIFICATION';
   const clauses = match?.ruleTrace.clauses || [];
   const preflights = match?.preflightChecks || [];
@@ -304,12 +427,15 @@ export const SchemeDetailPage: React.FC = () => {
               ) : explanation ? (
                 (() => {
                   const parsed = parseExplanationSections(explanation);
+                  const labels = SECTION_LABELS[selectedLanguage];
                   const passedReqs = explanation.details.satisfiedRequirements || [];
                   const missingReqs = [
                     ...(explanation.details.failedRequirements || []),
                     ...(explanation.details.missingActionableDocuments || []),
                     ...(explanation.details.unknownRequirements || []),
                   ];
+                  const useNativeCriteriaLines =
+                    selectedLanguage !== 'en' && parsed.criteriaLines.length > 0;
                   const verdictTone =
                     explanation.state === 'ELIGIBLE'
                       ? 'bg-green-surface border-green/30 text-ink'
@@ -322,7 +448,7 @@ export const SchemeDetailPage: React.FC = () => {
                       {/* 1. Plain Verdict Callout */}
                       <div className={`p-3.5 rounded-md border ${verdictTone}`}>
                         <div className="text-[10px] font-bold uppercase tracking-wider text-muted mb-1">
-                          Verdict
+                          {labels.verdict}
                         </div>
                         <p className="text-xs sm:text-sm font-semibold leading-relaxed">
                           {parsed.verdict}
@@ -331,13 +457,13 @@ export const SchemeDetailPage: React.FC = () => {
 
                       {/* 2. Key Criteria Summary */}
                       <div className="space-y-2">
-                        <span className="text-xs font-bold text-ink block">Key Criteria Summary</span>
-                        {(passedReqs.length > 0 || missingReqs.length > 0) ? (
+                        <span className="text-xs font-bold text-ink block">{labels.criteria}</span>
+                        {!useNativeCriteriaLines && (passedReqs.length > 0 || missingReqs.length > 0) ? (
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                             <div className="p-3 rounded-md bg-paper-surface border border-line space-y-1.5">
                               <div className="flex items-center gap-1.5 text-[11px] font-bold text-green">
                                 <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                                <span>Passed ({passedReqs.length})</span>
+                                <span>{labels.passed} ({passedReqs.length})</span>
                               </div>
                               {passedReqs.length > 0 ? (
                                 <ul className="space-y-1 text-xs text-muted">
@@ -355,7 +481,7 @@ export const SchemeDetailPage: React.FC = () => {
                             <div className="p-3 rounded-md bg-paper-surface border border-line space-y-1.5">
                               <div className="flex items-center gap-1.5 text-[11px] font-bold text-ink">
                                 <XCircle className="w-3.5 h-3.5 text-gold-hover shrink-0" />
-                                <span>Missing / Attention Needed ({missingReqs.length})</span>
+                                <span>{labels.missing} ({missingReqs.length})</span>
                               </div>
                               {missingReqs.length > 0 ? (
                                 <ul className="space-y-1 text-xs text-muted">
@@ -373,7 +499,7 @@ export const SchemeDetailPage: React.FC = () => {
                         ) : parsed.criteriaLines.length > 0 ? (
                           <ul className="space-y-1 text-xs text-muted bg-paper-surface p-3 rounded-md border border-line">
                             {parsed.criteriaLines.map((line, idx) => (
-                              <li key={idx}>• {line}</li>
+                              <li key={idx} className="leading-relaxed">• {line}</li>
                             ))}
                           </ul>
                         ) : null}
@@ -382,7 +508,7 @@ export const SchemeDetailPage: React.FC = () => {
                       {/* 3. What You Should Do Next */}
                       {parsed.nextStepLines.length > 0 && (
                         <div className="space-y-1.5 pt-1">
-                          <span className="text-xs font-bold text-ink">What You Should Do Next</span>
+                          <span className="text-xs font-bold text-ink">{labels.nextSteps}</span>
                           <ol className="space-y-1.5 text-xs text-ink/90 bg-paper-surface/70 p-3 rounded-md border border-line">
                             {parsed.nextStepLines.map((step, idx) => (
                               <li key={idx} className="flex items-start gap-2 leading-relaxed">

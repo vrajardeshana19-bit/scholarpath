@@ -46,7 +46,7 @@ describe('smartPlanner', () => {
     expect(result.urgencyStatus).toBe('On Track');
   });
 
-  it('marks Urgent when recommended start date is within 3 days or past, and Deadline Passed when closed', () => {
+  it('marks Urgent when recommended start date is within 3 days or past, and rolls past-cycle dates to Next Cycle Prep', () => {
     const scheme = VERIFIED_SCHEMES[0];
     const urgentResult = calculateDeadlineTimeline({
       schemes: [scheme],
@@ -55,14 +55,17 @@ describe('smartPlanner', () => {
       todayIso: '2026-10-15',
     });
     expect(urgentResult.urgencyStatus).toBe('Urgent');
+    expect(urgentResult.isNextCycleReference).toBe(false);
 
-    const closedResult = calculateDeadlineTimeline({
+    const nextCycleResult = calculateDeadlineTimeline({
       schemes: [scheme],
       ownedCertificates: new Set<string>(),
       bufferDays: 5,
       todayIso: '2026-11-05',
     });
-    expect(closedResult.urgencyStatus).toBe('Deadline Passed');
+    expect(nextCycleResult.urgencyStatus).toBe('Next Cycle Prep');
+    expect(nextCycleResult.isNextCycleReference).toBe(true);
+    expect(nextCycleResult.targetDeadline).toBe('2027-10-31');
   });
 
   it('extracts owned certificate keys from PassportDocument records', () => {

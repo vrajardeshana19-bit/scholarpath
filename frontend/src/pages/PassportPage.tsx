@@ -282,7 +282,7 @@ export const PassportPage: React.FC = () => {
       <div className="p-3.5 bg-paper-surface border border-line rounded-lg text-xs text-muted flex items-start sm:items-center gap-2.5 shadow-subtle">
         <ShieldCheck className="w-4 h-4 text-green shrink-0 mt-0.5 sm:mt-0" aria-hidden="true" />
         <span className="leading-relaxed">
-          <strong className="text-ink">Zero Raw Files Guarantee:</strong> ScholarPath stores metadata only (RD reference numbers, issuing departments, issue dates). Physical and PDF certificate uploads are not stored in localStorage.
+          <strong className="text-ink">Browser-Only Scan Previews:</strong> Certificate metadata (RD reference numbers, issuing departments, issue dates) syncs securely with your profile, while scanned PDF/image copies are stored locally on your device for preview and never uploaded to external servers.
         </span>
       </div>
 
@@ -536,13 +536,13 @@ export const PassportPage: React.FC = () => {
       {/* Add / Edit Metadata Modal */}
       {isModalOpen && (
         <div
-          className="fixed inset-0 z-50 bg-ink/50 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in"
+          className="fixed inset-0 z-50 bg-ink/50 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 animate-fade-in"
           role="dialog"
           aria-modal="true"
           aria-labelledby="modal-title"
         >
-          <div className="bg-paper-surface border border-line rounded-lg shadow-xl w-full max-w-lg overflow-hidden">
-            <div className="p-4 border-b border-line flex items-center justify-between bg-paper-muted">
+          <div className="bg-paper-surface border border-line rounded-lg shadow-xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
+            <div className="sticky top-0 z-10 p-4 border-b border-line flex items-center justify-between bg-paper-muted">
               <h3 id="modal-title" className="text-sm font-bold text-ink flex items-center gap-2">
                 <FileCheck className="w-4 h-4 text-ink" />
                 {editingDocId ? 'Edit Certificate Metadata' : 'Register Certificate Metadata'}

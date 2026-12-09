@@ -1,27 +1,31 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { PageHeader } from '../components/layout/PageHeader';
 import { EmptyState } from '../components/common/EmptyState';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/common/Card';
 import { Button } from '../components/common/Button';
-import { Layers, AlertTriangle } from 'lucide-react';
+import { Layers, AlertTriangle, Check } from 'lucide-react';
 import { workflowService, CompareResponse } from '../services/workflowService';
+import { schemeService } from '../services/schemeService';
+import { Scheme } from '../types/scheme';
 
-const DEFAULT_COMPARE_SLUGS = 'nsp-central-sector-ug,nsp-post-matric-sc,karnataka-ssp-post-matric';
+const DEFAULT_COMPARE_SLUGS = [
+  'nsp-central-sector-ug',
+  'nsp-post-matric-sc',
+  'karnataka-ssp-post-matric',
+];
 
 export const ComparePage: React.FC = () => {
-  const [slugsInput, setSlugsInput] = useState(DEFAULT_COMPARE_SLUGS);
+  const [catalogSchemes, setCatalogSchemes] = useState<Scheme[]>(() =>
+    schemeService.getAllSchemes().filter((s) => !schemeService.getPersistedDiscoveredSchemes().some((d) => d.slug === s.slug))
+  );
+  const [selectedSlugs, setSelectedSlugs] = useState<string[]>(DEFAULT_COMPARE_SLUGS);
   const [data, setData] = useState<CompareResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const handleCompare = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const slugs = slugsInput
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean);
+  const runCompare = useCallback(async (slugs: string[]) => {
     if (slugs.length < 2 || slugs.length > 3) {
-      setError('Please enter 2 to 3 comma-separated scheme slugs.');
+      setError('Select 2 to 3 scholarships below to compare side by side.');
       return;
     }
     setLoading(true);
@@ -34,31 +38,98 @@ export const ComparePage: React.FC = () => {
     } finally {
       setLoading(false);
     }
+  }, []);
+
+  useEffect(() => {
+    schemeService
+      .listSchemes(50)
+      .then((res) => {
+        if (res.schemes.length > 0) {
+          setCatalogSchemes(res.schemes);
+        }
+      })
+      .catch(() => {
+        // fallback to already initialized verified schemes
+      });
+    void runCompare(DEFAULT_COMPARE_SLUGS);
+  }, [runCompare]);
+
+  const toggleScheme = (slug: string) => {
+    setError(null);
+    setSelectedSlugs((prev) => {
+      if (prev.includes(slug)) {
+        return prev.filter((item) => item !== slug);
+      }
+      if (prev.length >= 3) {
+        setError('You can compare up to 3 scholarships at a time. Deselect one first.');
+        return prev;
+      }
+      return [...prev, slug];
+    });
   };
+
+  const titleForSlug = (slug: string) =>
+    catalogSchemes.find((s) => s.slug === slug)?.name || slug;
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Side-by-Side Scheme Comparison"
-        subtitle="Compare benefit amounts, key rules, required documents, deadlines, and conflicts across 2 to 3 schemes."
+        subtitle="Select 2 to 3 verified scholarships below to compare benefit amounts, key rules, required documents, deadlines, and conflicts."
+        action={
+          <Button
+            type="button"
+            size="sm"
+            variant="primary"
+            disabled={loading || selectedSlugs.length < 2}
+            onClick={() => void runCompare(selectedSlugs)}
+          >
+            {loading ? 'Comparing...' : `Compare Selected (${selectedSlugs.length})`}
+          </Button>
+        }
       />
 
-      <form onSubmit={(e) => void handleCompare(e)} className="flex flex-wrap gap-2">
-        <label htmlFor="compare-slugs" className="sr-only">
-          Scheme slugs to compare
-        </label>
-        <input
-          id="compare-slugs"
-          type="text"
-          value={slugsInput}
-          onChange={(e) => setSlugsInput(e.target.value)}
-          placeholder="slug-1, slug-2, slug-3"
-          className="flex-1 min-w-[260px] rounded-md border border-line bg-white px-3 py-2 text-sm"
-        />
-        <Button type="submit" size="md" variant="primary" disabled={loading}>
-          {loading ? 'Comparing...' : 'Compare'}
-        </Button>
-      </form>
+      {/* Verified Scholarship Selector (Zero Raw Slugs) */}
+      <Card padding="sm" className="bg-paper-surface">
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-bold text-ink">
+              Choose 2–3 Verified Scholarships ({selectedSlugs.length}/3 selected)
+            </span>
+            <Button
+              type="button"
+              size="sm"
+              variant="gold"
+              disabled={loading || selectedSlugs.length < 2}
+              onClick={() => void runCompare(selectedSlugs)}
+            >
+              {loading ? 'Comparing...' : 'Update Comparison'}
+            </Button>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            {catalogSchemes.map((scheme) => {
+              const isSelected = selectedSlugs.includes(scheme.slug);
+              return (
+                <button
+                  key={scheme.slug}
+                  type="button"
+                  onClick={() => toggleScheme(scheme.slug)}
+                  aria-pressed={isSelected}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors min-h-[36px] text-left ${
+                    isSelected
+                      ? 'bg-ink text-paper border-ink'
+                      : 'bg-paper text-muted border-line hover:text-ink hover:border-ink/40'
+                  }`}
+                >
+                  {isSelected && <Check className="w-3.5 h-3.5 text-gold shrink-0" />}
+                  <span className="truncate max-w-[260px]">{scheme.name}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </Card>
 
       {error && (
         <div role="alert" className="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-800">
@@ -69,8 +140,8 @@ export const ComparePage: React.FC = () => {
       {!data ? (
         <EmptyState
           icon={<Layers className="w-6 h-6" />}
-          title="Select 2 to 3 schemes to compare"
-          description="Enter 2 or 3 scheme slugs above and click Compare to view aligned rules, documents, and conflicts."
+          title="Select 2 to 3 scholarships to compare"
+          description="Pick 2 or 3 scholarships above and click Compare Selected to inspect aligned rules, documents, and stacking conflicts."
         />
       ) : (
         <div className="space-y-6">
@@ -84,7 +155,7 @@ export const ComparePage: React.FC = () => {
                 .filter((c) => c.hasConflict)
                 .map((c) => (
                   <p key={`${c.schemeA}-${c.schemeB}`} className="text-xs text-amber-900">
-                    <strong>{c.schemeA}</strong> vs <strong>{c.schemeB}</strong>: {c.conflictReason}
+                    <strong>{titleForSlug(c.schemeA)}</strong> vs <strong>{titleForSlug(c.schemeB)}</strong>: {c.conflictReason}
                   </p>
                 ))}
             </div>

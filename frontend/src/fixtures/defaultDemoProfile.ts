@@ -1,5 +1,79 @@
 import { StudentProfile } from '../types/profile';
 
+/**
+ * Clean, empty StudentProfile factory for brand-new visitors and registered students.
+ * Never pre-fills college, state, category, income, or documents.
+ */
+export function createEmptyStudentProfile(
+  userId?: string,
+  fullName: string = '',
+  email: string = ''
+): StudentProfile {
+  return {
+    id: userId ? `profile_${userId}` : `profile_${Date.now()}`,
+    userId,
+    fullName: fullName.trim(),
+    dob: '',
+    dateOfBirth: '',
+    gender: 'PREFER_NOT_TO_SAY',
+    email: email.trim(),
+    phoneNumber: '',
+
+    // Domicile & Location
+    domicileState: '',
+    currentState: '',
+    currentDistrict: '',
+    urbanRural: 'URBAN',
+
+    // Category & Social Status
+    socialCategory: 'NOT_DISCLOSED',
+    subCategory: '',
+    casteCertificateAvailable: false,
+    isMinority: false,
+    isPersonWithDisability: false,
+    disabilityCertificateAvailable: false,
+
+    // Academic Details
+    educationLevel: 'UNDERGRADUATE',
+    courseName: '',
+    degreeName: '',
+    branch: '',
+    collegeName: '',
+    university: '',
+    collegeState: '',
+    yearOfStudy: 1,
+    academicYear: '2026-27',
+    percentageOrCgpa: 0,
+    isCgpa: false,
+    previousYearPassed: true,
+    institutionType: 'AIDED',
+    isCustomInstitution: false,
+    isCustomCourse: false,
+
+    // Financial Details
+    annualFamilyIncome: 0,
+    hasIncomeCertificate: false,
+    incomeCertificateValidity: '',
+    incomeSource: '',
+    familySize: 4,
+
+    // Special Conditions
+    isSingleParentChild: false,
+    isOrphan: false,
+    isFirstGenerationLearner: false,
+    isDefenceBackground: false,
+    isGirlChildOnly: false,
+    isHosteller: false,
+
+    // Document Passport Metadata
+    documents: [],
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+/**
+ * Test-only fixture profile used by deterministic eligibility unit tests.
+ */
 export const DEFAULT_DEMO_PROFILE: StudentProfile = {
   id: 'student-profile-default',
   userId: undefined,

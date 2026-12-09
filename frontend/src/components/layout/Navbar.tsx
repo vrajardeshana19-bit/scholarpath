@@ -31,8 +31,8 @@ export const Navbar: React.FC = () => {
 
   const liveAppUrl =
     typeof window !== 'undefined' && window.location?.origin
-      ? window.location.origin
-      : 'https://scholarpath-red.vercel.app';
+      ? `${window.location.origin}/login`
+      : 'https://scholarpath-red.vercel.app/login';
 
   useEffect(() => {
     if (!qrOpen) return;
@@ -176,7 +176,7 @@ export const Navbar: React.FC = () => {
                 type="button"
                 onClick={() => setQrOpen(true)}
                 className={cn(
-                  'inline-flex items-center justify-center gap-1.5 font-semibold rounded-md min-h-[44px] px-2.5 sm:px-3 py-1.5 text-xs',
+                  'inline-flex items-center justify-center gap-1.5 font-semibold rounded-md min-h-[44px] min-w-[44px] px-2.5 sm:px-3 py-1.5 text-xs',
                   'bg-gold-surface border border-gold/40 text-ink hover:bg-gold/20 transition-colors shadow-subtle',
                   'focus-visible:outline-2 focus-visible:outline-ink'
                 )}

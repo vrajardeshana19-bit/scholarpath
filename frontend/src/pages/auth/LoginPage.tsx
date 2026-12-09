@@ -4,23 +4,57 @@ import { useAuth } from '../../contexts/AuthContext';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '../../components/common/Card';
 import { Input } from '../../components/common/Input';
 import { Button } from '../../components/common/Button';
-import { Eye, EyeOff, LogIn, Sparkles, ShieldCheck } from 'lucide-react';
+import { Eye, EyeOff, LogIn, UserPlus, Sparkles, ShieldCheck, ArrowRight } from 'lucide-react';
 
 export const LoginPage: React.FC = () => {
-  const { login, loginAsDemoUser, isLoading } = useAuth();
+  const { login, register, loginAsDemoUser, isLoading } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
+  const [mode, setMode] = useState<'signin' | 'signup'>('signin');
+  const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const from = (location.state as { from?: { pathname: string } })?.from?.pathname || '/home';
 
+  const switchMode = (nextMode: 'signin' | 'signup') => {
+    setMode(nextMode);
+    setError(null);
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+
+    if (mode === 'signup') {
+      if (!fullName.trim() || fullName.trim().length < 2) {
+        setError('Please enter your full name.');
+        return;
+      }
+      if (!email || !email.includes('@')) {
+        setError('Please enter a valid email address.');
+        return;
+      }
+      if (password.length < 6) {
+        setError('Password must be at least 6 characters long.');
+        return;
+      }
+      if (password !== confirmPassword) {
+        setError('Passwords do not match.');
+        return;
+      }
+      try {
+        await register(fullName, email, password);
+        navigate('/wizard', { replace: true });
+      } catch (err: unknown) {
+        setError(err instanceof Error ? err.message : 'Registration failed. Please try again.');
+      }
+      return;
+    }
 
     if (!email || !password) {
       setError('Please enter both email and password.');
@@ -28,20 +62,24 @@ export const LoginPage: React.FC = () => {
     }
 
     try {
-      await login(email, password);
-      navigate(from, { replace: true });
-    } catch (err: unknown) {
-      if (err instanceof Error) {
-        setError(err.message);
+      const loggedUser = await login(email, password);
+      if (!loggedUser.profileCompleted) {
+        navigate('/wizard', { replace: true });
       } else {
-        setError('Login failed. Please verify your credentials.');
+        navigate(from === '/' || from === '/login' ? '/home' : from, { replace: true });
       }
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Login failed. Please verify your credentials.');
     }
   };
 
-  const handleDemoSignIn = async () => {
-    await loginAsDemoUser();
-    navigate('/home');
+  const handleQuickSession = async () => {
+    const guestUser = await loginAsDemoUser();
+    if (!guestUser.profileCompleted) {
+      navigate('/wizard', { replace: true });
+    } else {
+      navigate('/home', { replace: true });
+    }
   };
 
   return (
@@ -62,27 +100,75 @@ export const LoginPage: React.FC = () => {
           </svg>
         </div>
         <h1 className="text-2xl font-extrabold text-ink font-serif tracking-tight">
-          Sign In to ScholarPath
+          {mode === 'signup' ? 'Create Your Student Account' : 'Sign In to ScholarPath'}
         </h1>
         <p className="text-xs text-muted max-w-xs mx-auto">
-          Access your verified eligibility DNA, receipts, and deadline planner.
+          Deterministic scholarship matching, eligibility receipts, and deadline planning.
         </p>
+      </div>
+
+      {/* 1-Click Mode Toggle: Sign In vs Sign Up */}
+      <div
+        role="tablist"
+        aria-label="Account authentication mode"
+        className="grid grid-cols-2 gap-1.5 p-1 rounded-lg bg-paper-surface border border-line shadow-subtle"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mode === 'signin'}
+          onClick={() => switchMode('signin')}
+          className={`min-h-[44px] rounded-md text-xs font-bold transition-colors ${
+            mode === 'signin' ? 'bg-ink text-paper shadow-subtle' : 'text-muted hover:text-ink'
+          }`}
+        >
+          Sign In
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mode === 'signup'}
+          onClick={() => switchMode('signup')}
+          className={`min-h-[44px] rounded-md text-xs font-bold transition-colors ${
+            mode === 'signup' ? 'bg-ink text-paper shadow-subtle' : 'text-muted hover:text-ink'
+          }`}
+        >
+          Sign Up — Create Account
+        </button>
       </div>
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-lg">Student Login</CardTitle>
-          <CardDescription>Enter your email and password to access your dashboard.</CardDescription>
+          <CardTitle className="text-lg">
+            {mode === 'signup' ? 'New Student Registration' : 'Student Login'}
+          </CardTitle>
+          <CardDescription>
+            {mode === 'signup'
+              ? 'Create your account and enter your own student details in 30 seconds.'
+              : 'Enter your email and password to access your scholarship dashboard.'}
+          </CardDescription>
         </CardHeader>
         <CardContent>
           {error && (
-            <div className="p-3 bg-red-50 border border-red-200 text-red-700 text-xs rounded-md mb-4 flex items-center gap-2">
+            <div role="alert" className="p-3 bg-red-50 border border-red-200 text-red-700 text-xs rounded-md mb-4 flex items-center gap-2">
               <span className="font-bold">•</span>
               <span>{error}</span>
             </div>
           )}
 
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
+            {mode === 'signup' && (
+              <Input
+                label="Full Name"
+                type="text"
+                placeholder="e.g. Ananya Sharma"
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
+                required
+                autoComplete="name"
+              />
+            )}
+
             <Input
               label="Email Address"
               type="email"
@@ -98,11 +184,11 @@ export const LoginPage: React.FC = () => {
                 <Input
                   label="Password"
                   type={showPassword ? 'text' : 'password'}
-                  placeholder="Enter your password"
+                  placeholder={mode === 'signup' ? 'At least 6 characters' : 'Enter your password'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   required
-                  autoComplete="current-password"
+                  autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
                 />
                 <button
                   type="button"
@@ -114,15 +200,29 @@ export const LoginPage: React.FC = () => {
                 </button>
               </div>
 
-              <div className="flex justify-end pt-1">
-                <Link
-                  to="/forgot-password"
-                  className="text-xs text-muted hover:text-ink underline decoration-dotted transition-colors"
-                >
-                  Forgot password?
-                </Link>
-              </div>
+              {mode === 'signin' && (
+                <div className="flex justify-end pt-1">
+                  <Link
+                    to="/forgot-password"
+                    className="text-xs text-muted hover:text-ink underline decoration-dotted transition-colors"
+                  >
+                    Forgot password?
+                  </Link>
+                </div>
+              )}
             </div>
+
+            {mode === 'signup' && (
+              <Input
+                label="Confirm Password"
+                type={showPassword ? 'text' : 'password'}
+                placeholder="Re-enter your password"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                required
+                autoComplete="new-password"
+              />
+            )}
 
             <Button
               type="submit"
@@ -130,21 +230,24 @@ export const LoginPage: React.FC = () => {
               variant="primary"
               size="lg"
               isLoading={isLoading}
-              leftIcon={<LogIn className="w-4 h-4" />}
+              leftIcon={mode === 'signup' ? <UserPlus className="w-4 h-4" /> : <LogIn className="w-4 h-4" />}
+              rightIcon={mode === 'signup' ? <ArrowRight className="w-4 h-4" /> : undefined}
             >
-              Sign In
+              {mode === 'signup' ? 'Create Account & Set Up Profile' : 'Sign In'}
             </Button>
           </form>
 
           {/* Quick Student Session Option */}
           <div className="mt-6 pt-5 border-t border-line text-center space-y-3">
-            <span className="text-xs text-muted font-medium">Or continue with an instant guest session:</span>
+            <span className="text-xs text-muted font-medium">
+              Prefer trying immediately without email registration?
+            </span>
             <Button
               type="button"
               fullWidth
               variant="gold"
               size="md"
-              onClick={handleDemoSignIn}
+              onClick={() => void handleQuickSession()}
               leftIcon={<Sparkles className="w-4 h-4" />}
             >
               Quick Student Session
@@ -158,9 +261,9 @@ export const LoginPage: React.FC = () => {
       </Card>
 
       <div className="text-center text-xs text-muted">
-        Don&apos;t have a ScholarPath account?{' '}
-        <Link to="/register" className="font-bold text-ink hover:underline">
-          Create an Account
+        Want an instant anonymous check first?{' '}
+        <Link to="/quick-check" className="font-bold text-ink hover:underline">
+          Try 30-second Quick Check
         </Link>
       </div>
     </div>
